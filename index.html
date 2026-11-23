@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Count Up</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2230%22%20height%3D%2230%22%20rx%3D%227%22%20fill%3D%22%231f6f8b%22/%3E%3Crect%20x%3D%225%22%20y%3D%2217%22%20width%3D%2210%22%20height%3D%2210%22%20rx%3D%222.5%22%20fill%3D%22%239fc3d3%22/%3E%3Crect%20x%3D%2217%22%20y%3D%2217%22%20width%3D%2210%22%20height%3D%2210%22%20rx%3D%222.5%22%20fill%3D%22%239fc3d3%22/%3E%3Cpath%20d%3D%22M16%205l6%207h-4v3h-4v-3h-4z%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E">
+<style>
+  /* Colour scheme tokens. Add a scheme by defining these under another [data-theme]. */
+  :root {
+    --bg: #f3f5f7; --fg: #1d2630; --muted: #6b7785;
+    --board: #c9d3dc; --cell: #dde4ea; --accent: #1f6f8b; --on-accent: #fff;
+    --surface: #fff; --scrim: rgb(20 30 40 / .55);
+    --tile-fg: #1d2630; --tile-fg-inv: #fff; --tile-glow: rgb(255 255 255 / .85);
+    --key: #c9d3dc; --key-hover: #9fc3d3; --key-press: #1f6f8b; --key-flash: #f0b429; --key-fg: #1d2630;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12171c; --fg: #e3e9ef; --muted: #8b97a4;
+      --board: #26313b; --cell: #1b232b; --accent: #4aa3c2; --on-accent: #0b1318;
+      --surface: #1e272f; --scrim: rgb(0 0 0 / .65);
+      --tile-glow: rgb(120 200 230 / .8);
+      --key: #26313b; --key-hover: #33536a; --key-press: #4aa3c2; --key-flash: #f0b429; --key-fg: #e3e9ef;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12171c; --fg: #e3e9ef; --muted: #8b97a4;
+    --board: #26313b; --cell: #1b232b; --accent: #4aa3c2; --on-accent: #0b1318;
+    --surface: #1e272f; --scrim: rgb(0 0 0 / .65);
+    --tile-glow: rgb(120 200 230 / .8);
+    --key: #26313b; --key-hover: #33536a; --key-press: #4aa3c2; --key-flash: #f0b429; --key-fg: #e3e9ef;
+    color-scheme: dark;
+  }
+  :root { --gap: 10px; --radius: 8px; --board-size: min(92vw, calc(100dvh - 250px), 480px); }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 12px 16px; user-select: none; -webkit-user-select: none;
+  }
+  header { width: var(--board-size); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  /* Title letters repel from the cursor, uncovering the hidden tagline behind them. */
+  h1 { position: relative; margin: 0; padding: 6px 10px; margin-left: -10px; font-size: clamp(22px, 5vw, 32px); letter-spacing: .02em; white-space: nowrap; cursor: default; }
+  h1 .ch { display: inline-block; position: relative; z-index: 1; transition: transform 450ms cubic-bezier(.2, .9, .3, 1.4); }
+  h1.active .ch { transition: transform 90ms ease-out; }
+  h1 .tagline {
+    position: absolute; inset: 0; display: grid; place-items: center; z-index: 0; pointer-events: none;
+    font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", system-ui, sans-serif;
+    font-stretch: condensed; font-weight: 200; text-transform: uppercase; letter-spacing: .14em;
+    font-size: clamp(10px, 2.2vw, 13px); color: var(--accent); opacity: 0; transition: opacity 250ms;
+  }
+  h1.active .tagline { opacity: 1; }
+  .scores { display: flex; gap: 8px; }
+  .score { background: var(--board); border-radius: var(--radius); padding: 4px 12px; text-align: center; min-width: 70px; }
+  .score small { display: block; font-size: 11px; text-transform: uppercase; color: var(--muted); }
+  .score b { font-size: 18px; }
+
+  .stage { position: relative; width: var(--board-size); height: var(--board-size); }
+  #board {
+    position: absolute; inset: 0; z-index: 2; background: var(--board); border-radius: 12px;
+    padding: var(--gap); touch-action: none; cursor: grab;
+    display: grid; grid-template: repeat(4, 1fr) / repeat(4, 1fr); gap: var(--gap);
+  }
+  #board.dragging { cursor: grabbing; }
+  .cell { background: var(--cell); border-radius: var(--radius); }
+
+  /* Tile shade darkens with log2(value) (--s); text inverts from 8 up (.inv). */
+  .tile {
+    --step: calc((100% - var(--gap)) / 4);
+    position: absolute; z-index: 2;
+    width: calc(var(--step) - var(--gap)); height: calc(var(--step) - var(--gap));
+    left: calc(var(--gap) + var(--c) * var(--step)); top: calc(var(--gap) + var(--r) * var(--step));
+    border-radius: var(--radius); display: grid; place-items: center;
+    font-weight: 700; font-size: calc(var(--board-size) / 9);
+    background: hsl(198 calc(45% + var(--s) * 3%) max(14%, calc(92% - (var(--s) - 1) * 7.5%)));
+    color: var(--tile-fg);
+    transition: left 120ms ease-out, top 120ms ease-out;
+  }
+  .tile.inv { color: var(--tile-fg-inv); }
+  .tile.big { font-size: calc(var(--board-size) / 12); }
+  .tile.huge { font-size: calc(var(--board-size) / 15); }
+  #board.dragging .tile { transition: none; }
+  .tile.new { animation: appear 200ms 140ms ease-out both; }
+  .tile.consumed { z-index: 1; }
+  .tile.merged { z-index: 3; animation: merge 420ms 110ms cubic-bezier(.2, .9, .3, 1.2) both; }
+  .tile.merged::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    border: 3px solid var(--tile-glow); animation: ring 480ms 150ms ease-out both;
+  }
+  @keyframes appear { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes merge {
+    0%   { transform: scale(.5); box-shadow: 0 0 0 0 var(--tile-glow); }
+    40%  { transform: scale(1.3) rotate(-3deg); box-shadow: 0 0 24px 6px var(--tile-glow); }
+    65%  { transform: scale(.92) rotate(2deg); }
+    82%  { transform: scale(1.05); }
+    100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+  }
+  @keyframes ring { from { transform: scale(1); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+
+  /* Settings cog: tucked behind the board's right edge until the cursor comes near. */
+  #cog {
+    position: absolute; z-index: 1; left: 100%; top: 50%; margin-top: -24px;
+    width: 48px; height: 48px; border: 0; background: none; padding: 0 0 0 6px; cursor: pointer;
+    color: var(--accent); transform: translateX(-110%); transition: transform 220ms ease-in;
+  }
+  #cog svg { width: 40px; height: 40px; display: block; }
+  #cog.peek { transform: translateX(-55%) rotate(40deg); transition: transform 200ms ease-out; }
+  #cog.out { transform: translateX(0) rotate(120deg); animation: sling 750ms ease-out; }
+  @keyframes sling {
+    0%   { transform: translateX(-55%) rotate(40deg); }
+    40%  { transform: translateX(30%)  rotate(150deg); }
+    56%  { transform: translateX(-14%) rotate(105deg); }
+    70%  { transform: translateX(8%)   rotate(130deg); }
+    83%  { transform: translateX(-4%)  rotate(117deg); }
+    93%  { transform: translateX(2%)   rotate(121deg); }
+    100% { transform: translateX(0)    rotate(120deg); }
+  }
+  @media (hover: none) {
+    #cog, #cog.peek, #cog.out { position: fixed; left: auto; right: 12px; top: 12px; margin: 0; transform: none; animation: none; }
+  }
+
+  .controls { width: var(--board-size); display: flex; align-items: center; justify-content: space-between; }
+  .icon-btn {
+    width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--board); color: var(--fg);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-btn:disabled { opacity: .35; cursor: default; }
+  .icon-btn svg { width: 26px; height: 26px; }
+
+  /* D-pad: default → hover/focus → pressed → brief flash on release → default. */
+  .dpad { display: grid; grid-template: repeat(2, 38px) / repeat(3, 44px); gap: 4px; }
+  .dpad button {
+    border: 0; border-radius: 6px; background: var(--key); color: var(--key-fg); font-size: 18px; cursor: pointer;
+    transition: background-color 120ms;
+  }
+  .dpad button:hover, .dpad button:focus-visible { background: var(--key-hover); outline: none; }
+  .dpad button:active { background: var(--key-press); color: var(--on-accent); transition: none; }
+  .dpad button.flash { animation: keyflash 450ms ease-out; }
+  @keyframes keyflash { from { background: var(--key-flash); color: #1d2630; } }
+  .dpad [data-dir=up] { grid-column: 2; }
+  .dpad [data-dir=left] { grid-column: 1; grid-row: 2; }
+  .dpad [data-dir=down] { grid-column: 2; grid-row: 2; }
+  .dpad [data-dir=right] { grid-column: 3; grid-row: 2; }
+  .hint { color: var(--muted); font-size: 12px; min-width: 52px; text-align: right; }
+
+  .overlay { position: fixed; inset: 0; z-index: 10; display: none; place-items: center; background: var(--scrim); padding: 16px; }
+  .overlay.open { display: grid; animation: dim 320ms ease-out; }
+  .overlay.open .panel { animation: rise 320ms cubic-bezier(.2, .9, .3, 1.1); }
+  @keyframes dim { from { background-color: transparent; } }
+  @keyframes rise { from { transform: translateY(16px) scale(.96); opacity: 0; } }
+  .panel { background: var(--bg); border-radius: 14px; padding: 24px; width: min(360px, 100%); text-align: center; }
+  .panel h2 { margin: 0 0 6px; }
+  .panel p { margin: 0 0 16px; color: var(--muted); }
+  .menu { display: flex; flex-direction: column; gap: 10px; }
+  .menu button {
+    font: inherit; font-weight: 600; padding: 12px; border-radius: 10px; cursor: pointer;
+    border: 2px solid var(--board); background: var(--surface); color: var(--fg);
+  }
+  .menu button.selected { border-color: var(--accent); background: var(--accent); color: var(--on-accent); animation: selectPulse 900ms ease-in-out infinite; outline: none; }
+  @keyframes selectPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  .hs { list-style: none; padding: 0; margin: 0 0 16px; }
+  .hs li { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid var(--board); }
+  .hs li:last-child { border-bottom: 0; }
+  .moves { max-height: min(50dvh, 320px); overflow-y: auto; font-variant-numeric: tabular-nums; text-align: left; }
+  .moves li span:first-child { color: var(--muted); min-width: 3ch; }
+  .moves li b { flex: 1; padding-left: 12px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#1f6f8b"/><rect x="5" y="17" width="10" height="10" rx="2.5" fill="#9fc3d3"/><rect x="17" y="17" width="10" height="10" rx="2.5" fill="#9fc3d3"/><path d="M16 5l6 7h-4v3h-4v-3h-4z" fill="#fff"/></svg>
+      <h1 id="title" aria-label="Count Up"><span class="tagline" aria-hidden="true">Try to reach 2048!</span><span class="chars" aria-hidden="true">Count Up</span></h1>
+    </div>
+    <div class="scores">
+      <div class="score"><small>Score</small><b id="score">0</b></div>
+      <div class="score"><small>Best</small><b id="best">0</b></div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div id="board" aria-label="Game board" role="application"></div>
+    <button id="cog" aria-label="Settings (S or Esc)" title="Settings (S or Esc)">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.9h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+    </button>
+  </div>
+
+  <div class="controls">
+    <button id="undo" class="icon-btn" aria-label="Undo (U)" title="Undo (U)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+    <div class="dpad" aria-label="Direction pad">
+      <button data-dir="up" aria-label="Up">▲</button>
+      <button data-dir="left" aria-label="Left">◀</button>
+      <button data-dir="down" aria-label="Down">▼</button>
+      <button data-dir="right" aria-label="Right">▶</button>
+    </div>
+    <span class="hint">S / Esc: settings</span>
+  </div>
+
+  <div class="overlay" id="win" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="panel">
+      <h2 id="win-title">You made 2048!</h2>
+      <p>Keep going for a higher score, or check the leaderboard.</p>
+      <div class="menu">
+        <button data-action="continue">Continue</button>
+        <button data-action="highscores">Highscores</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="over" role="dialog" aria-modal="true" aria-labelledby="over-title">
+    <div class="panel">
+      <h2 id="over-title">No moves left</h2>
+      <p>Final score: <b id="final"></b></p>
+      <div class="menu">
+        <button data-action="new">New game</button>
+        <button data-action="highscores">Highscores</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="highscores" role="dialog" aria-modal="true" aria-labelledby="hs-title">
+    <div class="panel">
+      <h2 id="hs-title">Highscores</h2>
+      <ul class="hs" id="hs-list"></ul>
+      <div class="menu"><button data-action="close">Back</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="moves" role="dialog" aria-modal="true" aria-labelledby="moves-title">
+    <div class="panel">
+      <h2 id="moves-title">Move history</h2>
+      <ul class="hs moves" id="moves-list"></ul>
+      <div class="menu"><button data-action="close">Back</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="panel">
+      <h2 id="settings-title">Settings</h2>
+      <p>Arrow keys, drag or swipe to move tiles.</p>
+      <div class="menu">
+        <button data-action="toggle-undo" id="undo-toggle"></button>
+        <button data-action="cycle-theme" id="theme-toggle"></button>
+        <button data-action="new">New game</button>
+        <button data-action="highscores">Highscores</button>
+        <button data-action="moves">Move history</button>
+        <button data-action="close">Close</button>
+      </div>
+    </div>
+  </div>
+
+<script src="game.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const board = $('board');
+
+  // ---------- storage (best effort: the game still works without it) ----------
+  const store = {
+    get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
+    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
+  };
+  const settings = { undo: true, theme: 'system', ...store.get('numbers.settings', {}) };
+  const saveSettings = () => store.set('numbers.settings', settings);
+
+  // Colour schemes: 'system' follows the OS; any other name maps to :root[data-theme=name].
+  const THEMES = ['system', 'light', 'dark'];
+  function applyTheme() {
+    if (settings.theme === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = settings.theme;
+  }
+  applyTheme();
+
+  // Each game keeps one record {id, score, ts}; records older than a year are dropped.
+  const YEAR_MS = 366 * 24 * 3600 * 1000;
+  let records = store.get('numbers.scores', []).filter((r) => Date.now() - r.ts < YEAR_MS);
+
+  function recordScore() {
+    if (state.score <= 0) return;
+    const rec = records.find((r) => r.id === state.id);
+    if (rec) { rec.score = state.score; rec.ts = Date.now(); }
+    else records.push({ id: state.id, score: state.score, ts: Date.now() });
+    store.set('numbers.scores', records);
+  }
+
+  function periodBests() {
+    const now = new Date();
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const week = new Date(day); week.setDate(day.getDate() - ((day.getDay() + 6) % 7)); // Monday
+    const periods = [
+      ['Today', day],
+      ['This week', week],
+      ['This month', new Date(now.getFullYear(), now.getMonth(), 1)],
+      ['This year', new Date(now.getFullYear(), 0, 1)],
+    ];
+    return periods
+      .map(([label, start]) => [label, Math.max(0, ...records.filter((r) => r.ts >= start.getTime()).map((r) => r.score))])
+      .filter(([, best]) => best > 0);
+  }
+
+  // ---------- game state ----------
+  let state, history;
+  let moveLog; // [{ d: 'up'|'down'|'left'|'right', t: timestamp }] for the current game
+
+  // The game in progress (board, score, undo steps, move list) survives reloads.
+  const saveGame = () => store.set('numbers.game', { state, history, moveLog });
+
+  function loadGame() {
+    const saved = store.get('numbers.game', null);
+    const ok = saved && saved.state && Game.isGrid(saved.state.grid) && Number.isFinite(saved.state.score) &&
+      Array.isArray(saved.history) && saved.history.every((h) => h && Game.isGrid(h.grid) && Number.isFinite(h.score)) &&
+      Array.isArray(saved.moveLog);
+    if (!ok) return false;
+    ({ state, history, moveLog } = saved);
+    Game.reserveIds([state.grid, ...history.map((h) => h.grid)]);
+    render({ fresh: new Set(state.grid.flat().filter(Boolean).map((t) => t.id)) });
+    if (!Game.hasMoves(state.grid)) showGameOver();
+    return true;
+  }
+
+  function showGameOver() {
+    $('final').textContent = state.score;
+    openOverlay('over', overActions, null);
+  }
+
+  function newGame() {
+    state = { id: Date.now(), grid: Game.newGrid(), score: 0, won: false };
+    history = [];
+    moveLog = [];
+    saveGame();
+    render({ fresh: new Set(state.grid.flat().filter(Boolean).map((t) => t.id)) });
+  }
+
+  // Where each current tile ends up if moved in `dir` (merged sources map to the merged cell).
+  function destinations(grid) {
+    const dest = new Map();
+    grid.forEach((row, r) => row.forEach((t, c) => {
+      if (!t) return;
+      (t.from || [t.id]).forEach((id) => dest.set(id, [r, c]));
+    }));
+    return dest;
+  }
+
+  function doMove(dir) {
+    if (menu) return;
+    const res = Game.move(state.grid, dir);
+    if (!res.moved) { resetPositions(); return; } // invalid move: no spawn, no history entry
+
+    history.push({ grid: Game.cloneGrid(state.grid), score: state.score, won: state.won });
+    if (history.length > 100) history.shift();
+
+    state.grid = res.grid;
+    state.score += res.gained;
+    moveLog.push({ d: dir, t: Date.now() });
+    const spawned = Game.spawn(state.grid);
+    recordScore();
+    render({ fresh: new Set(spawned ? [spawned.id] : []), dest: destinations(state.grid) });
+    state.grid.flat().forEach((t) => { if (t) delete t.from; }); // merge info is for this render only
+    saveGame();
+
+    if (res.won && !state.won) {
+      state.won = true;
+      setTimeout(() => openOverlay('win', winActions, 'continue'), 500);
+    } else if (!Game.hasMoves(state.grid)) {
+      setTimeout(showGameOver, 500);
+    }
+  }
+
+  function undo() {
+    if (!settings.undo || !history.length) return;
+    closeOverlay();
+    Object.assign(state, history.pop());
+    moveLog.pop();
+    saveGame();
+    render({});
+  }
+
+  // ---------- rendering ----------
+  for (let i = 0; i < 16; i++) board.appendChild(Object.assign(document.createElement('div'), { className: 'cell' }));
+
+  const tileEl = (id) => board.querySelector(`.tile[data-id="${id}"]:not(.consumed)`);
+  const place = (el, r, c) => { el.style.setProperty('--r', r); el.style.setProperty('--c', c); };
+
+  // fresh: ids of spawned tiles; dest: id → [r, c] for tiles that slid into a merge.
+  function render({ fresh = new Set(), dest = new Map() }) {
+    const seen = new Set();
+    state.grid.forEach((row, r) => row.forEach((t, c) => {
+      if (!t) return;
+      seen.add(String(t.id));
+      let el = tileEl(t.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'tile' + (fresh.has(t.id) ? ' new' : t.from ? ' merged' : '');
+        el.dataset.id = t.id;
+        el.textContent = t.value;
+        el.style.setProperty('--s', Math.log2(t.value));
+        el.classList.toggle('inv', t.value >= 8);
+        if (t.value >= 1024) el.classList.add('huge');
+        else if (t.value >= 128) el.classList.add('big');
+        board.appendChild(el);
+      }
+      place(el, r, c);
+    }));
+    board.querySelectorAll('.tile:not(.consumed)').forEach((el) => {
+      if (seen.has(el.dataset.id)) return;
+      const to = dest.get(Number(el.dataset.id));
+      if (!to) { el.remove(); return; }
+      el.classList.add('consumed'); // slide into the merge cell, then disappear under the merged tile
+      place(el, ...to);
+      setTimeout(() => el.remove(), 160);
+    });
+
+    $('score').textContent = state.score;
+    $('best').textContent = Math.max(0, ...records.map((r) => r.score));
+    $('undo').disabled = !settings.undo || !history.length;
+    $('undo').hidden = !settings.undo;
+    $('undo-toggle').textContent = `Undo: ${settings.undo ? 'On' : 'Off'}`;
+    $('theme-toggle').textContent = `Theme: ${settings.theme[0].toUpperCase()}${settings.theme.slice(1)}`;
+  }
+
+  function resetPositions() {
+    state.grid.forEach((row, r) => row.forEach((t, c) => { if (t) { const el = tileEl(t.id); if (el) place(el, r, c); } }));
+  }
+
+  // ---------- overlays: arrows select, Enter/Space confirm, Escape cancels ----------
+  let menu = null; // { el, buttons, index, actions, cancel }
+
+  function openOverlay(id, actions, cancelAction) {
+    closeOverlay();
+    const el = $(id);
+    el.classList.add('open');
+    menu = { el, buttons: [...el.querySelectorAll('.menu button')], index: 0, actions, cancel: cancelAction };
+    select(0);
+  }
+
+  function closeOverlay() {
+    if (!menu) return;
+    menu.el.classList.remove('open');
+    menu = null;
+  }
+
+  function select(i) {
+    menu.index = (i + menu.buttons.length) % menu.buttons.length;
+    menu.buttons.forEach((b, k) => b.classList.toggle('selected', k === menu.index));
+    menu.buttons[menu.index].focus({ preventScroll: true });
+  }
+
+  function activate(action) {
+    const fn = menu && menu.actions[action];
+    if (fn) fn();
+  }
+
+  document.querySelectorAll('.overlay').forEach((ov) => {
+    ov.addEventListener('click', (e) => {
+      const b = e.target.closest('.menu button');
+      if (b && menu) activate(b.dataset.action);
+    });
+    ov.addEventListener('pointermove', (e) => {
+      const b = e.target.closest('.menu button');
+      if (b && menu && menu.buttons[menu.index] !== b) select(menu.buttons.indexOf(b));
+    });
+  });
+
+  function showHighscores() {
+    const rows = periodBests();
+    $('hs-list').innerHTML = rows.length
+      ? rows.map(([label, best]) => `<li><span>${label}</span><b>${best}</b></li>`).join('')
+      : '<li><span>No scores yet.</span></li>';
+    openOverlay('highscores', { close: closeOverlay }, 'close');
+  }
+
+  const ARROWS = { up: '↑ Up', down: '↓ Down', left: '← Left', right: '→ Right' };
+  function showMoves() {
+    const fmt = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    $('moves-list').innerHTML = moveLog.length
+      ? moveLog.map((m, i) => `<li><span>${i + 1}.</span><b>${ARROWS[m.d]}</b><span>${fmt(m.t)}</span></li>`).reverse().join('')
+      : '<li><span>No moves yet.</span></li>';
+    openOverlay('moves', { close: openSettings }, 'close');
+  }
+
+  const winActions = { continue: closeOverlay, highscores: showHighscores };
+  const overActions = { new: () => { closeOverlay(); newGame(); }, highscores: showHighscores };
+  const settingsActions = {
+    'toggle-undo': () => { settings.undo = !settings.undo; saveSettings(); render({}); },
+    'cycle-theme': () => {
+      settings.theme = THEMES[(THEMES.indexOf(settings.theme) + 1) % THEMES.length];
+      saveSettings(); applyTheme(); render({});
+    },
+    new: () => { closeOverlay(); newGame(); },
+    highscores: showHighscores,
+    moves: showMoves,
+    close: closeOverlay,
+  };
+  const openSettings = () => openOverlay('settings', settingsActions, 'close');
+
+  // ---------- keyboard ----------
+  const KEY_DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+
+  document.addEventListener('keydown', (e) => {
+    if (menu) {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') select(menu.index - 1);
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') select(menu.index + 1);
+      else if (e.key === 'Enter' || e.key === ' ') activate(menu.buttons[menu.index].dataset.action);
+      else if (e.key === 'Escape') menu.cancel ? activate(menu.cancel) : closeOverlay();
+      else if ((e.key === 's' || e.key === 'S') && menu.el.id === 'settings') closeOverlay();
+      else if (e.key === 'u' || e.key === 'U') undo();
+      else return;
+      e.preventDefault();
+      return;
+    }
+    if (KEY_DIRS[e.key]) { e.preventDefault(); doMove(KEY_DIRS[e.key]); }
+    else if (e.key === 'u' || e.key === 'U') undo();
+    else if (e.key === 's' || e.key === 'S' || e.key === 'Escape') openSettings();
+  });
+
+  // ---------- drag / swipe with live preview ----------
+  // While dragging, tiles that can move follow the pointer toward their destination (fractional
+  // --r/--c). Releasing past COMMIT of a cell plays the move; dragging back below it cancels.
+  const COMMIT = 0.35;
+  const DIRS = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };
+  let drag = null; // { x, y, dir, dest, p }
+
+  const cellStep = () => { const cells = board.querySelectorAll('.cell'); return cells[1].offsetLeft - cells[0].offsetLeft; };
+
+  board.addEventListener('pointerdown', (e) => {
+    if (menu) return;
+    drag = { x: e.clientX, y: e.clientY, dir: null, dest: null, p: 0 };
+    board.setPointerCapture(e.pointerId);
+    board.classList.add('dragging');
+  });
+
+  board.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    const dir = Math.max(Math.abs(dx), Math.abs(dy)) < 6 ? null
+      : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    if (dir !== drag.dir) {
+      drag.dir = dir;
+      const res = dir && Game.move(state.grid, dir);
+      drag.dest = res && res.moved ? destinations(res.grid) : null;
+    }
+    const [vr, vc] = dir ? DIRS[dir] : [0, 0];
+    drag.p = Math.min(1, Math.max(0, (dx * vc + dy * vr) / cellStep()));
+    state.grid.forEach((row, r) => row.forEach((t, c) => {
+      if (!t) return;
+      const el = tileEl(t.id);
+      const to = drag.dest && drag.dest.get(t.id);
+      if (!el) return;
+      if (!to) { place(el, r, c); return; }
+      place(el, r + (to[0] - r) * drag.p, c + (to[1] - c) * drag.p);
+    }));
+  });
+
+  function endDrag(commit) {
+    if (!drag) return;
+    const { dir, dest, p } = drag;
+    drag = null;
+    board.classList.remove('dragging');
+    if (commit && dir && dest && p >= COMMIT) doMove(dir);
+    else resetPositions();
+  }
+  board.addEventListener('pointerup', () => endDrag(true));
+  board.addEventListener('pointercancel', () => endDrag(false));
+
+  // ---------- buttons ----------
+  document.querySelectorAll('.dpad button').forEach((b) => b.addEventListener('click', () => {
+    b.classList.remove('flash');
+    void b.offsetWidth; // restart the release flash
+    b.classList.add('flash');
+    doMove(b.dataset.dir);
+  }));
+  document.querySelectorAll('.dpad button').forEach((b) => b.addEventListener('animationend', () => b.classList.remove('flash')));
+  $('undo').addEventListener('click', undo);
+  $('cog').addEventListener('click', openSettings);
+
+  // Cog proximity: peek when the cursor nears the board's right edge, spring out when close.
+  const cog = $('cog');
+  document.addEventListener('mousemove', (e) => {
+    const r = board.getBoundingClientRect();
+    const dx = e.clientX - r.right;
+    const inBand = e.clientY > r.top - 20 && e.clientY < r.bottom + 20;
+    const next = inBand && dx > -30 && dx < 80 ? 'out' : inBand && dx > -110 && dx < 140 ? 'peek' : '';
+    if (cog.classList.contains('out') && next === 'peek') return; // stay out until the cursor leaves
+    cog.classList.toggle('out', next === 'out');
+    cog.classList.toggle('peek', next === 'peek');
+  });
+
+  // ---------- title: letters scatter away from the cursor ----------
+  const title = $('title');
+  const chars = title.querySelector('.chars');
+  chars.innerHTML = [...chars.textContent].map((ch) => `<span class="ch">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
+  const letters = [...chars.children];
+  const RADIUS = 70, PUSH = 46;
+  title.addEventListener('pointermove', (e) => {
+    title.classList.add('active');
+    const t = title.getBoundingClientRect(); // offsets ignore transforms, so these are rest positions
+    letters.forEach((el) => {
+      const dx = t.left + el.offsetLeft + el.offsetWidth / 2 - e.clientX;
+      const dy = t.top + el.offsetTop + el.offsetHeight / 2 - e.clientY;
+      const d = Math.hypot(dx, dy) || 1;
+      const f = Math.max(0, 1 - d / RADIUS) * PUSH;
+      el.style.transform = `translate(${(dx / d) * f}px, ${(dy / d) * f}px) rotate(${(dx / d) * f * 0.6}deg)`;
+    });
+  });
+  title.addEventListener('pointerleave', () => {
+    title.classList.remove('active');
+    letters.forEach((el) => { el.style.transform = ''; });
+  });
+
+  try { localStorage.removeItem('numbers.moves'); } catch {} // superseded by numbers.game
+  if (!loadGame()) newGame();
+})();
+</script>
+</body>
+</html>
