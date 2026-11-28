@@ -13,17 +13,7 @@
     --surface: #fff; --scrim: rgb(20 30 40 / .55);
     --tile-fg: #1d2630; --tile-fg-inv: #fff; --tile-glow: rgb(255 255 255 / .85);
     --key: #c9d3dc; --key-hover: #9fc3d3; --key-press: #1f6f8b; --key-flash: #f0b429; --key-fg: #1d2630;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #12171c; --fg: #e3e9ef; --muted: #8b97a4;
-      --board: #26313b; --cell: #1b232b; --accent: #4aa3c2; --on-accent: #0b1318;
-      --surface: #1e272f; --scrim: rgb(0 0 0 / .65);
-      --tile-glow: rgb(120 200 230 / .8);
-      --key: #26313b; --key-hover: #33536a; --key-press: #4aa3c2; --key-flash: #f0b429; --key-fg: #e3e9ef;
-      color-scheme: dark;
-    }
+    --tile-hue: 198; color-scheme: light;
   }
   :root[data-theme="dark"] {
     --bg: #12171c; --fg: #e3e9ef; --muted: #8b97a4;
@@ -32,6 +22,14 @@
     --tile-glow: rgb(120 200 230 / .8);
     --key: #26313b; --key-hover: #33536a; --key-press: #4aa3c2; --key-flash: #f0b429; --key-fg: #e3e9ef;
     color-scheme: dark;
+  }
+  :root[data-theme="sunset"] {
+    --bg: #23161f; --fg: #fbe9dd; --muted: #c49a9a;
+    --board: #4a2c43; --cell: #34202f; --accent: #ff8a5b; --on-accent: #23161f;
+    --surface: #3a2236; --scrim: rgb(10 0 8 / .65);
+    --tile-fg: #2a1b2e; --tile-fg-inv: #fff; --tile-glow: rgb(255 170 120 / .8);
+    --key: #4a2c43; --key-hover: #7a3f5c; --key-press: #ff8a5b; --key-flash: #ffd166; --key-fg: #fbe9dd;
+    --tile-hue: 18; color-scheme: dark;
   }
   :root { --gap: 10px; --radius: 8px; --board-size: min(92vw, calc(100dvh - 250px), 480px); }
 
@@ -44,8 +42,130 @@
     gap: 14px; padding: 12px 16px; user-select: none; -webkit-user-select: none;
   }
   header { width: var(--board-size); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  /* Page backdrop: a fixed layer so it can be blurred/parallaxed without touching the UI. */
+  #bg {
+    --tint: color-mix(in srgb, var(--accent) 24%, var(--bg));
+    position: fixed; inset: -40px; z-index: -1; background-color: var(--bg);
+    background-image: var(--pattern, none), var(--grad, none);
+    animation: intro 1.5s ease-out; transition: filter 300ms, transform 200ms ease-out;
+  }
+  :root[data-bg="radial"] #bg { --grad: radial-gradient(circle at 50% 40%, var(--tint), var(--bg) 72%); }
+  :root[data-bg="linear"] #bg { --grad: linear-gradient(var(--bg-angle), var(--tint), var(--bg) 55%, color-mix(in srgb, var(--board) 70%, var(--bg))); }
+  :root[data-bg="conic"]  #bg { --grad: conic-gradient(from var(--bg-angle) at 50% 45%, var(--tint), var(--bg), var(--tint)); }
+  /* Opening: the page washes in from a bright, hue-shifted tint. */
+  @keyframes intro {
+    0%   { filter: hue-rotate(-120deg) saturate(2.2) brightness(1.7); }
+    45%  { filter: hue-rotate(40deg) saturate(1.5) brightness(1.15); }
+    100% { filter: none; }
+  }
+  #app { zoom: var(--ui-zoom, 1); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+  /* 3D mode: blurred, patterned backdrop; the board floats above it and tilts with the cursor. */
+  :root[data-depth] #bg {
+    --pattern: radial-gradient(circle, color-mix(in srgb, var(--fg) 18%, transparent) 2px, transparent 3px) 0 0 / 30px 30px;
+    filter: blur(5px); transform: translate(var(--px, 0), var(--py, 0));
+  }
+  /* 3D mode: real CSS 3D. #app is the camera (perspective); the cursor slides its perspective-origin,
+     so near the centre you look almost straight down and toward the window edges you see each solid's
+     full side walls. A .solid lifts its top face by --d and hangs four .face walls back down to z=0. */
+  :root { --cx: 0; --cy: .15; }
+  :root[data-depth] #app {
+    perspective: 1000px; transform-style: preserve-3d;
+    perspective-origin: calc(50% + var(--cx) * 80vw) calc(50% + var(--cy) * 80vh);
+    transition: perspective-origin 160ms ease-out;
+  }
+  :root[data-depth] :is(header, .brand, .scores, .controls, .dpad, h1, h1 .chars) { transform-style: preserve-3d; }
+  .face { display: none; }
+  .solid { position: relative; } /* anchor for the walls */
+  :root[data-depth] .solid {
+    --lift: var(--d);
+    transform-style: preserve-3d; translate: 0 0 var(--lift); transition: translate 120ms ease-out;
+    background-image: linear-gradient(rgb(255 255 255 / .12), transparent 60%);
+  }
+  :root[data-depth] .face {
+    display: block; position: absolute; pointer-events: none; background: var(--side);
+    transition: width 120ms ease-out, height 120ms ease-out;
+  }
+  /* Each wall starts along one edge, then folds 90° away from the viewer (-z). */
+  .face.n, .face.s { left: 0; width: 100%; height: var(--lift); transform-origin: top; transform: rotateX(-90deg); }
+  .face.n { top: 0; filter: brightness(1.25); }
+  .face.s { top: 100%; filter: brightness(.7); }
+  .face.w, .face.e { top: 0; height: 100%; width: var(--lift); transform-origin: left; transform: rotateY(90deg); }
+  .face.w { left: 0; filter: brightness(1.1); }
+  .face.e { left: 100%; filter: brightness(.85); }
+
+  :root[data-depth] .stage { --d: 26px; --side: color-mix(in srgb, var(--board) 60%, #000); border-radius: 12px; }
+  :root[data-depth] #board { box-shadow: 0 0 0 1px rgb(255 255 255 / .06); border-radius: 4px; }
+  :root[data-depth] #cog { translate: 0 0 -2px; } /* stay behind the board's top face */
+  :root[data-depth] .score { --d: 10px; --side: color-mix(in srgb, var(--board) 55%, #000); border-radius: 3px; }
+  :root[data-depth] .logo { --d: 8px; --side: #0e3a4a; }
+  :root[data-depth] .icon-btn { --d: 8px; --side: color-mix(in srgb, var(--board) 55%, #000); border-radius: 6px; }
+  :root[data-depth] .dpad button { --d: 6px; --side: color-mix(in srgb, var(--key) 55%, #000); border-radius: 3px; }
+  /* Pressed keys sink: the face drops toward the base and the walls shorten with it. */
+  :root[data-depth] :is(.icon-btn, .dpad button):active { --lift: 1px; }
+  /* Title: each letter is three stacked slices (face + two pseudo copies further back). */
+  :root[data-depth] h1 .ch { transform-style: preserve-3d; translate: 0 0 6px; }
+  :root[data-depth] h1 .ch::before, :root[data-depth] h1 .ch::after {
+    content: attr(data-ch); position: absolute; inset: 0; color: color-mix(in srgb, var(--accent) 45%, #000);
+  }
+  :root[data-depth] h1 .ch::before { transform: translateZ(-3px); }
+  :root[data-depth] h1 .ch::after { transform: translateZ(-6px); filter: brightness(.7); }
+  /* HUD modes: hidden leaves only the board; the zoom slider fades in on change (normal) or always shows. */
+  :root[data-hud="hidden"] header, :root[data-hud="hidden"] .controls { display: none; }
+  /* Dock: HUD indicator + UI-size slider. Tiny until the cursor comes near (or a change, or HUD "always");
+     JS parks it in whichever screen corner/edge doesn't cover the game (placeDock). */
+  #dock {
+    position: fixed; z-index: 7; left: 50%; top: calc(100% - 60px);
+    display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 999px;
+    background: var(--surface); color: var(--fg); box-shadow: 0 6px 20px rgb(0 0 0 / .25); font-size: 13px;
+    transform: scale(.45); opacity: .55;
+    transition: transform 320ms cubic-bezier(.2, .9, .3, 1.3), opacity 320ms, left 350ms ease, top 350ms ease;
+  }
+  #dock.near, #dock.show, :root[data-hud="always"] #dock { transform: none; opacity: 1; }
+  #zoom-hud { display: flex; align-items: center; gap: 8px; }
+  #zoom-hud b { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+  :root[data-hud="hidden"] #zoom-hud { display: none; }
+  :root[data-hud="hidden"] #dock { background: none; box-shadow: none; }
+
+  /* Indicator lights: unlit by default, .lit (or HUD state) glows in --c. */
+  .led {
+    --c: var(--accent); flex: none; width: 14px; height: 14px; padding: 0; border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--fg) 22%, transparent);
+    background: color-mix(in srgb, var(--fg) 12%, var(--bg)); box-shadow: inset 0 2px 3px rgb(0 0 0 / .35);
+    transition: background 200ms, box-shadow 200ms, border-color 200ms;
+  }
+  .led.lit, :root[data-hud="normal"] #hud-led, :root[data-hud="always"] #hud-led {
+    background: radial-gradient(circle at 35% 35%, rgb(255 255 255 / .7), var(--c) 55%);
+    border-color: var(--c); box-shadow: 0 0 8px 2px color-mix(in srgb, var(--c) 65%, transparent);
+  }
+  :root[data-hud="always"] #hud-led { --c: #3ddc84; }
+  #hud-led { position: relative; width: 20px; height: 20px; cursor: pointer; }
+
+  /* Tooltips: [data-tip] shows its text after hovering 300ms. */
+  [data-tip]::after {
+    content: attr(data-tip); position: absolute; z-index: 20; left: 50%; bottom: calc(100% + 8px); translate: -50% 4px;
+    white-space: nowrap; padding: 4px 8px; border-radius: 6px; background: var(--fg); color: var(--bg);
+    font: 600 12px system-ui, sans-serif; opacity: 0; pointer-events: none; transition: opacity 150ms, translate 150ms;
+  }
+  [data-tip]:hover::after { opacity: 1; translate: -50% 0; transition-delay: 300ms; }
+  #dock[data-at="top"] [data-tip]::after { bottom: auto; top: calc(100% + 8px); }
+
+  /* Close button: small X in a bordered rounded square. */
+  .x {
+    position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; padding: 0;
+    display: grid; place-items: center; border: 2px solid var(--board); border-radius: 7px;
+    background: var(--surface); color: var(--fg); font: 700 12px/1 system-ui, sans-serif; cursor: pointer;
+  }
+  .x:hover, .x:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  input[type=range] { accent-color: var(--accent); }
+  .slider-row { display: flex; align-items: center; gap: 10px; padding: 4px 2px; font-weight: 600; }
+  .slider-row input { flex: 1; }
+  .slider-row output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+  .slider-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
   .brand { display: flex; align-items: center; gap: 10px; }
-  .brand svg { width: 36px; height: 36px; flex: none; }
+  .logo { position: relative; flex: none; display: block; width: 36px; height: 36px; }
+  .logo svg { width: 36px; height: 36px; display: block; }
   /* Title letters repel from the cursor, uncovering the hidden tagline behind them. */
   h1 { position: relative; margin: 0; padding: 6px 10px; margin-left: -10px; font-size: clamp(22px, 5vw, 32px); letter-spacing: .02em; white-space: nowrap; cursor: default; }
   h1 .ch { display: inline-block; position: relative; z-index: 1; transition: transform 450ms cubic-bezier(.2, .9, .3, 1.4); }
@@ -79,7 +199,7 @@
     left: calc(var(--gap) + var(--c) * var(--step)); top: calc(var(--gap) + var(--r) * var(--step));
     border-radius: var(--radius); display: grid; place-items: center;
     font-weight: 700; font-size: calc(var(--board-size) / 9);
-    background: hsl(198 calc(45% + var(--s) * 3%) max(14%, calc(92% - (var(--s) - 1) * 7.5%)));
+    background: hsl(var(--tile-hue) calc(45% + var(--s) * 3%) max(14%, calc(92% - (var(--s) - 1) * 7.5%)));
     color: var(--tile-fg);
     transition: left 120ms ease-out, top 120ms ease-out;
   }
@@ -122,17 +242,24 @@
     93%  { transform: translateX(2%)   rotate(121deg); }
     100% { transform: translateX(0)    rotate(120deg); }
   }
+  /* Whole strip right of the board opens settings, not just the cog. */
+  #cog-zone { position: absolute; z-index: 0; left: 100%; top: 0; width: 64px; height: 100%; cursor: pointer; }
   @media (hover: none) {
+    #cog-zone { display: none; }
     #cog, #cog.peek, #cog.out { position: fixed; left: auto; right: 12px; top: 12px; margin: 0; transform: none; animation: none; }
   }
 
-  .controls { width: var(--board-size); display: flex; align-items: center; justify-content: space-between; }
+  .controls { position: relative; width: var(--board-size); display: flex; align-items: center; justify-content: space-between; }
   .icon-btn {
     width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--board); color: var(--fg);
     display: grid; place-items: center; cursor: pointer;
   }
   .icon-btn:disabled { opacity: .35; cursor: default; }
   .icon-btn svg { width: 26px; height: 26px; }
+  .tools { display: flex; align-items: center; gap: 8px; }
+  .icon-btn.small { width: 40px; height: 40px; }
+  .icon-btn.small svg { width: 20px; height: 20px; }
+  .icon-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
   /* D-pad: default → hover/focus → pressed → brief flash on release → default. */
   .dpad { display: grid; grid-template: repeat(2, 38px) / repeat(3, 44px); gap: 4px; }
@@ -148,29 +275,127 @@
   .dpad [data-dir=left] { grid-column: 1; grid-row: 2; }
   .dpad [data-dir=down] { grid-column: 2; grid-row: 2; }
   .dpad [data-dir=right] { grid-column: 3; grid-row: 2; }
-  .hint { color: var(--muted); font-size: 12px; min-width: 52px; text-align: right; }
+  .hint {
+    --ul: currentColor;
+    font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; padding: 4px 0; cursor: pointer;
+    /* Underline grows from the centre out to both edges. */
+    background-image: linear-gradient(var(--ul), var(--ul)); background-repeat: no-repeat;
+    background-position: 50% 100%; background-size: 0 2px; transition: background-size 260ms ease-out, color 200ms;
+  }
+  .hint .q { font-weight: 700; transition: color 200ms; }
+  .think-host:hover .hint, .hint:focus-visible { color: var(--accent); background-size: 100% 2px; outline: none; }
+  /* Pinned: underline stays, and it and the "?" switch colour. */
+  .hint.open { color: var(--fg); background-size: 100% 2px; --ul: var(--key-flash); }
+  .hint.open .q { color: var(--key-flash); }
+
+  /* Shortcuts thought bubble, beside the board on the right. Shown while hovered; .pinned keeps it
+     open (solid edge); .dismissed hides it until the pointer leaves. */
+  .think {
+    --edge: var(--muted);
+    position: absolute; z-index: 6; left: calc(100% + 64px); bottom: 0; width: 300px;
+    display: none; color: var(--fg); text-align: left; animation: floaty 3.2s ease-in-out infinite;
+  }
+  .think::after { content: ""; position: absolute; right: 100%; bottom: 0; width: 72px; height: 60px; } /* hover bridge from the hint */
+  .think-host:hover .think, .think-host:focus-within .think, .think.pinned { display: block; }
+  .think.dismissed { display: none !important; }
+  .think-host:hover .think { --edge: var(--accent); }
+  .think-body { position: relative; padding: 16px 20px 12px; }
+  .think-body::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 34px;
+    background: var(--surface); border: 3px solid var(--edge); filter: url(#ruffle);
+    box-shadow: 0 10px 30px rgb(0 0 0 / .25); transition: border-color 250ms;
+  }
+  .think-host:hover .think-body::before { animation: edgeShift 1.6s ease-in-out infinite alternate; }
+  .think.pinned .think-body::before { filter: none; border-style: solid; }
+  .think .dot { position: absolute; border-radius: 50%; background: var(--surface); border: 3px solid var(--edge); }
+  .think .dot.a { width: 18px; height: 18px; left: -28px; bottom: 16px; }
+  .think .dot.b { width: 10px; height: 10px; left: -48px; bottom: 4px; }
+  .think-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding-right: 34px; }
+  .think h3 { margin: 0; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .think .x { top: 14px; right: 16px; }
+  .pin-led { cursor: pointer; transition: transform 150ms, box-shadow 200ms, border-color 200ms; }
+  .pin-led:hover, .pin-led:focus-visible { transform: scale(1.25); border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .think.pinned .pin-led { background: radial-gradient(circle at 35% 35%, rgb(255 255 255 / .7), var(--key-flash) 55%); border-color: var(--key-flash); box-shadow: 0 0 8px 2px color-mix(in srgb, var(--key-flash) 65%, transparent); }
+  .think .keys { margin: 0; font-size: 13px; }
+  /* Not enough room beside the board: float above the hint instead. */
+  @media (max-width: 1180px) {
+    .think { left: auto; right: -8px; bottom: 100%; padding-bottom: 34px; }
+    .think::after { display: none; }
+    .think .dot.a { left: auto; right: 34px; bottom: 12px; }
+    .think .dot.b { left: auto; right: 22px; bottom: 0; }
+  }
+  @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+  @keyframes edgeShift { from { border-color: var(--accent); } to { border-color: var(--key-flash); } }
 
   .overlay { position: fixed; inset: 0; z-index: 10; display: none; place-items: center; background: var(--scrim); padding: 16px; }
   .overlay.open { display: grid; animation: dim 320ms ease-out; }
   .overlay.open .panel { animation: rise 320ms cubic-bezier(.2, .9, .3, 1.1); }
   @keyframes dim { from { background-color: transparent; } }
   @keyframes rise { from { transform: translateY(16px) scale(.96); opacity: 0; } }
-  .panel { background: var(--bg); border-radius: 14px; padding: 24px; width: min(360px, 100%); text-align: center; }
+  .panel { max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--bg); border-radius: 14px; padding: 24px; width: min(360px, 100%); text-align: center; }
+  .panel { position: relative; }
   .panel h2 { margin: 0 0 6px; }
+  .menu .group {
+    margin: 8px 0 -2px; text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted);
+  }
+  .menu .group:first-child { margin-top: 0; }
+  .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .menu button.row { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+  .menu .state { font-size: 13px; padding: 2px 8px; border-radius: 999px; background: var(--board); color: var(--fg); }
   .panel p { margin: 0 0 16px; color: var(--muted); }
   .menu { display: flex; flex-direction: column; gap: 10px; }
   .menu button {
-    font: inherit; font-weight: 600; padding: 12px; border-radius: 10px; cursor: pointer;
+    font: inherit; font-weight: 600; padding: 10px 12px; border-radius: 10px; cursor: pointer;
     border: 2px solid var(--board); background: var(--surface); color: var(--fg);
   }
-  .menu button.selected { border-color: var(--accent); background: var(--accent); color: var(--on-accent); animation: selectPulse 900ms ease-in-out infinite; outline: none; }
-  @keyframes selectPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  .menu button.selected {
+    outline: none; border: 3px solid transparent; padding: 9px 11px;
+    background: linear-gradient(var(--surface), var(--surface)) padding-box,
+      conic-gradient(from var(--spin), var(--accent), var(--key-flash), transparent 40%, var(--accent) 60%, var(--key-flash), var(--accent)) border-box;
+    animation: spin 1.8s linear infinite;
+  }
+  @keyframes spin { to { --spin: 360deg; } }
   .hs { list-style: none; padding: 0; margin: 0 0 16px; }
   .hs li { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid var(--board); }
   .hs li:last-child { border-bottom: 0; }
   .moves { max-height: min(50dvh, 320px); overflow-y: auto; font-variant-numeric: tabular-nums; text-align: left; }
-  .moves li span:first-child { color: var(--muted); min-width: 3ch; }
-  .moves li b { flex: 1; padding-left: 12px; }
+  /* Moves as a spreadsheet: # | icon | move | time, one row each, monospaced, with gridlines. */
+  .hs.moves { font: 12px/1.2 ui-monospace, Menlo, monospace; border: 1px solid var(--cell); border-radius: 4px; }
+  .hs.moves li {
+    display: grid; grid-template-columns: 3.5ch 3ch 1fr calc(var(--time-chars, 8ch) + 9px); /* text + cell padding/border */ padding: 0; gap: 0;
+    border-bottom: 1px solid var(--cell);
+  }
+  .hs.moves li > * { padding: 3px 4px; border-right: 1px solid var(--cell); font-weight: 400; white-space: nowrap; }
+  .hs.moves li > :last-child { border-right: 0; }
+  .hs.moves .n { color: var(--muted); text-align: right; }
+  .hs.moves .i { text-align: center; font-weight: 700; color: var(--accent); }
+  .hs.moves .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hs.moves li.head { position: sticky; top: 0; background: var(--cell); color: var(--muted); text-transform: uppercase; }
+  .hs.moves li.head > * { border-right-color: var(--board); font-size: 10px; letter-spacing: .04em; line-height: 14.4px; } /* columns stay sized by the row's 12px ch */
+  .hs.moves li.empty > * { grid-column: 1 / -1; }
+
+  /* Side history panel (H): left of the board when there is room, a drawer from the left edge otherwise. */
+  #side {
+    position: absolute; z-index: 3; right: calc(100% + 16px); top: 0; height: 100%; width: 200px;
+    display: none; flex-direction: column; background: var(--board); border-radius: 12px; padding: 12px;
+  }
+  #side.open { display: flex; animation: rise 220ms ease-out; }
+  .side-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+  .side-head label { display: flex; align-items: center; gap: 4px; font: 12px ui-monospace, Menlo, monospace; color: var(--muted); cursor: pointer; }
+  .side-head input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+  #side.ms { --time-chars: 12ch; width: 230px; }
+  #side h2 { margin: 0; font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  #side .moves { max-height: none; flex: 1; margin: 0; }
+
+  @media (max-width: 920px) {
+    #side { position: fixed; z-index: 5; left: 0; right: auto; top: 0; height: 100dvh; border-radius: 0 12px 12px 0; box-shadow: 4px 0 24px rgb(0 0 0 / .3); }
+  }
+  .keys { list-style: none; padding: 0; margin: 0 0 16px; text-align: left; }
+  .keys li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 2px; border-bottom: 1px solid var(--board); }
+  .keys li:last-child { border-bottom: 0; }
+  .keys li > :last-child { flex: none; white-space: nowrap; } /* keep key chips on one line */
+  kbd { font: 600 13px ui-monospace, Menlo, monospace; background: var(--surface); border: 1px solid var(--board); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
@@ -178,9 +403,11 @@
 </style>
 </head>
 <body>
+  <div id="bg" aria-hidden="true"></div>
+  <main id="app">
   <header>
     <div class="brand">
-      <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#1f6f8b"/><rect x="5" y="17" width="10" height="10" rx="2.5" fill="#9fc3d3"/><rect x="17" y="17" width="10" height="10" rx="2.5" fill="#9fc3d3"/><path d="M16 5l6 7h-4v3h-4v-3h-4z" fill="#fff"/></svg>
+      <span class="logo"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#1f6f8b"/><rect x="5" y="17" width="10" height="10" rx="2.5" fill="#9fc3d3"/><rect x="17" y="17" width="10" height="10" rx="2.5" fill="#9fc3d3"/><path d="M16 5l6 7h-4v3h-4v-3h-4z" fill="#fff"/></svg></span>
       <h1 id="title" aria-label="Count Up"><span class="tagline" aria-hidden="true">Try to reach 2048!</span><span class="chars" aria-hidden="true">Count Up</span></h1>
     </div>
     <div class="scores">
@@ -190,23 +417,69 @@
   </header>
 
   <div class="stage">
+    <aside id="side" aria-label="Move history"><div class="side-head"><h2>Moves</h2><label title="Show milliseconds"><input type="checkbox" id="ms-toggle"> ms</label></div><ul class="hs moves" id="side-list"></ul></aside>
     <div id="board" aria-label="Game board" role="application"></div>
+    <div id="cog-zone" aria-hidden="true"></div>
     <button id="cog" aria-label="Settings (S or Esc)" title="Settings (S or Esc)">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.9h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
     </button>
   </div>
 
   <div class="controls">
-    <button id="undo" class="icon-btn" aria-label="Undo (U)" title="Undo (U)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-    </button>
+    <div class="tools">
+      <button id="undo" class="icon-btn" aria-label="Undo (U)" title="Undo (U)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      </button>
+      <button id="hist" class="icon-btn small" aria-label="Move history (H)" title="Move history (H)" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+      </button>
+    </div>
     <div class="dpad" aria-label="Direction pad">
       <button data-dir="up" aria-label="Up">▲</button>
       <button data-dir="left" aria-label="Left">◀</button>
       <button data-dir="down" aria-label="Down">▼</button>
       <button data-dir="right" aria-label="Right">▶</button>
     </div>
-    <span class="hint">S / Esc: settings</span>
+    <div class="think-host">
+      <button class="hint" id="hint" aria-label="Keyboard shortcuts (click or ? to pin)" aria-expanded="false"><span class="q">?</span> : shortcuts</button>
+      <div class="think" id="think" role="dialog" aria-labelledby="think-title">
+        <div class="think-body">
+          <div class="think-head"><button class="led pin-led" aria-label="Pin or unpin (P)" title="Pin / unpin (P)"></button><h3 id="think-title">Shortcuts</h3></div>
+          <button class="x" aria-label="Close">✕</button>
+          <ul class="keys">
+            <li><span>Move tiles</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></span></li>
+            <li><span>Undo (when enabled)</span><kbd>U</kbd></li>
+            <li><span>Settings</span><span><kbd>S</kbd> <kbd>Esc</kbd></span></li>
+            <li><span>Move history</span><kbd>H</kbd></li>
+            <li><span>Reset puzzle (reloads page)</span><kbd>R</kbd></li>
+            <li><span>Cycle colour scheme</span><kbd>C</kbd></li>
+            <li><span>Pin / unpin hovered bubble</span><kbd>P</kbd></li>
+            <li><span>UI size smaller / larger / reset</span><span><kbd>−</kbd> <kbd>+</kbd> <kbd>0</kbd></span></li>
+            <li><span>Pin / unpin this list</span><kbd>?</kbd></li>
+            <li><span>In menus: choose / confirm</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd></span></li>
+          </ul>
+        </div>
+        <span class="dot a"></span><span class="dot b"></span>
+      </div>
+    </div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <filter id="ruffle" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="n">
+          <animate attributeName="baseFrequency" values="0.03;0.05;0.03" dur="2.4s" repeatCount="indefinite"/>
+        </feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="9"/>
+      </filter>
+    </svg>
+  </div>
+  </main>
+
+  <div id="dock">
+    <button id="hud-led" class="led" aria-label="HUD mode"></button>
+    <div id="zoom-hud">
+      <span>UI size</span>
+      <input type="range" id="zoom-slider" min="50" max="150" step="10" aria-label="UI size (− + 0)">
+      <b id="zoom-val"></b>
+    </div>
   </div>
 
   <div class="overlay" id="win" role="dialog" aria-modal="true" aria-labelledby="win-title">
@@ -233,31 +506,31 @@
 
   <div class="overlay" id="highscores" role="dialog" aria-modal="true" aria-labelledby="hs-title">
     <div class="panel">
+      <button class="x" data-action="close" aria-label="Close (Esc)">✕</button>
       <h2 id="hs-title">Highscores</h2>
       <ul class="hs" id="hs-list"></ul>
-      <div class="menu"><button data-action="close">Back</button></div>
-    </div>
-  </div>
-
-  <div class="overlay" id="moves" role="dialog" aria-modal="true" aria-labelledby="moves-title">
-    <div class="panel">
-      <h2 id="moves-title">Move history</h2>
-      <ul class="hs moves" id="moves-list"></ul>
-      <div class="menu"><button data-action="close">Back</button></div>
     </div>
   </div>
 
   <div class="overlay" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="panel">
+      <button class="x" data-action="close" aria-label="Close (Esc)">✕</button>
       <h2 id="settings-title">Settings</h2>
-      <p>Arrow keys, drag or swipe to move tiles.</p>
       <div class="menu">
-        <button data-action="toggle-undo" id="undo-toggle"></button>
-        <button data-action="cycle-theme" id="theme-toggle"></button>
-        <button data-action="new">New game</button>
-        <button data-action="highscores">Highscores</button>
-        <button data-action="moves">Move history</button>
-        <button data-action="close">Close</button>
+        <h3 class="group">Game</h3>
+        <div class="pair">
+          <button data-action="new">New game</button>
+          <button data-action="highscores">Highscores</button>
+        </div>
+        <button class="row" data-action="toggle-undo" id="undo-toggle"></button>
+        <h3 class="group">Appearance</h3>
+        <button class="row" data-action="cycle-theme" id="theme-toggle"></button>
+        <button class="row" data-action="cycle-bg" id="bg-toggle"></button>
+        <label class="slider-row" title="Tab here: ↑↓ ±5, ←→ ±1, Shift ×5, Option ×10">Rotation
+          <input type="range" id="bg-angle" min="0" max="359" step="1">
+          <output id="bg-angle-val"></output>
+        </label>
+        <button class="row" data-action="toggle-depth" id="depth-toggle"></button>
       </div>
     </div>
   </div>
@@ -273,16 +546,69 @@
     get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
     set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
   };
-  const settings = { undo: true, theme: 'system', ...store.get('numbers.settings', {}) };
+  const settings = { undo: true, theme: '', side: false, bg: 'radial', bgAngle: 135, depth: false, zoom: 100, hud: 'normal', ms: false, ...store.get('numbers.settings', {}) };
   const saveSettings = () => store.set('numbers.settings', settings);
 
-  // Colour schemes: 'system' follows the OS; any other name maps to :root[data-theme=name].
-  const THEMES = ['system', 'light', 'dark'];
+  // Colour schemes map to :root[data-theme=name]; with no saved choice, start from the OS preference.
+  const THEMES = ['light', 'dark', 'sunset'];
+  if (!THEMES.includes(settings.theme)) settings.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const BGS = ['radial', 'linear', 'conic', 'solid'];
+  const HUDS = ['normal', 'hidden', 'always'];
+  const cycle = (list, v) => list[(list.indexOf(v) + 1) % list.length];
+  const cap = (w) => w[0].toUpperCase() + w.slice(1);
+  // Every visual setting lives on <html> (data-* and custom properties); CSS does the rest.
   function applyTheme() {
-    if (settings.theme === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = settings.theme;
+    const root = document.documentElement;
+    root.dataset.theme = settings.theme;
+    root.dataset.bg = settings.bg;
+    root.dataset.hud = settings.hud;
+    root.toggleAttribute('data-depth', settings.depth);
+    root.style.setProperty('--bg-angle', settings.bgAngle + 'deg');
+    root.style.setProperty('--ui-zoom', settings.zoom / 100);
   }
   applyTheme();
+  const updateLook = () => { saveSettings(); applyTheme(); render({}); };
+  function cycleTheme() {
+    settings.theme = cycle(THEMES, settings.theme);
+    updateLook();
+  }
+  function setAngle(deg) { settings.bgAngle = ((Math.round(deg) % 360) + 360) % 360; updateLook(); }
+
+  // UI size: −/+ step 10%, 0 resets. In HUD "normal" the slider shows briefly after each change.
+  let zoomTimer;
+  function setZoom(pct) {
+    settings.zoom = Math.min(150, Math.max(50, pct));
+    updateLook();
+    placeDock();
+    $('dock').classList.add('show');
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => $('dock').classList.remove('show'), 2500);
+  }
+  const HUD_TIPS = { normal: 'HUD: Normal (slider hides)', always: 'HUD: Always (slider stays)', hidden: 'HUD: Hidden (board only)' };
+  function cycleHud() {
+    settings.hud = cycle(HUDS, settings.hud); updateLook();
+    if (settings.hud === 'always') slingCog();
+    placeDock();
+  }
+
+  // Park the dock at the first spot that doesn't overlap the game UI (it grows with UI size).
+  function placeDock() {
+    const dock = $('dock'), M = 12;
+    const w = dock.offsetWidth, h = dock.offsetHeight; // layout size, unaffected by the shrink transform
+    const avoid = [...document.querySelectorAll('header, .stage, .controls, #side.open, .think.pinned')]
+      .map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+    const spots = [
+      [(innerWidth - w) / 2, innerHeight - h - M], [innerWidth - w - M, innerHeight - h - M], [M, innerHeight - h - M],
+      [innerWidth - w - M, M], [M, M], [(innerWidth - w) / 2, M],
+    ];
+    const hits = ([x, y]) => avoid.some((r) => x < r.right && x + w > r.left && y < r.bottom && y + h > r.top);
+    const [x, y] = spots.find((p) => !hits(p)) || spots[1];
+    dock.style.left = x + 'px';
+    dock.style.top = y + 'px';
+    dock.dataset.at = y < innerHeight / 2 ? 'top' : 'bottom';
+  }
+  // R: drop the saved game and reload, so the page starts a fresh puzzle (scores are already recorded per move).
+  function resetPuzzle() { store.set('numbers.game', null); location.reload(); }
 
   // Each game keeps one record {id, score, ts}; records older than a year are dropped.
   const YEAR_MS = 366 * 24 * 3600 * 1000;
@@ -427,8 +753,22 @@
     $('best').textContent = Math.max(0, ...records.map((r) => r.score));
     $('undo').disabled = !settings.undo || !history.length;
     $('undo').hidden = !settings.undo;
-    $('undo-toggle').textContent = `Undo: ${settings.undo ? 'On' : 'Off'}`;
-    $('theme-toggle').textContent = `Theme: ${settings.theme[0].toUpperCase()}${settings.theme.slice(1)}`;
+    const row = (id, label, value) => { $(id).innerHTML = `<span>${label}</span><span class="state">${value}</span>`; };
+    row('undo-toggle', 'Undo', settings.undo ? 'On' : 'Off');
+    $('hist').setAttribute('aria-pressed', settings.side);
+    $('side').classList.toggle('open', settings.side);
+    $('side').classList.toggle('ms', settings.ms);
+    $('ms-toggle').checked = settings.ms;
+    if (settings.side) $('side-list').innerHTML = movesHtml();
+    row('theme-toggle', 'Theme', cap(settings.theme));
+    row('bg-toggle', 'Background', cap(settings.bg));
+    $('bg-angle').value = settings.bgAngle;
+    $('bg-angle-val').textContent = settings.bgAngle + '°';
+    row('depth-toggle', '3D mode', settings.depth ? 'On' : 'Off');
+    $('hud-led').dataset.tip = HUD_TIPS[settings.hud];
+    $('hud-led').setAttribute('aria-label', HUD_TIPS[settings.hud]);
+    $('zoom-slider').value = settings.zoom;
+    $('zoom-val').textContent = settings.zoom + '%';
   }
 
   function resetPositions() {
@@ -465,7 +805,7 @@
 
   document.querySelectorAll('.overlay').forEach((ov) => {
     ov.addEventListener('click', (e) => {
-      const b = e.target.closest('.menu button');
+      const b = e.target.closest('[data-action]'); // menu buttons and the corner X
       if (b && menu) activate(b.dataset.action);
     });
     ov.addEventListener('pointermove', (e) => {
@@ -482,26 +822,28 @@
     openOverlay('highscores', { close: closeOverlay }, 'close');
   }
 
-  const ARROWS = { up: '↑ Up', down: '↓ Down', left: '← Left', right: '→ Right' };
-  function showMoves() {
-    const fmt = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    $('moves-list').innerHTML = moveLog.length
-      ? moveLog.map((m, i) => `<li><span>${i + 1}.</span><b>${ARROWS[m.d]}</b><span>${fmt(m.t)}</span></li>`).reverse().join('')
-      : '<li><span>No moves yet.</span></li>';
-    openOverlay('moves', { close: openSettings }, 'close');
+  const ARROWS = { up: ['↑', 'Up'], down: ['↓', 'Down'], left: ['←', 'Left'], right: ['→', 'Right'] };
+  // Newest first; shared by the Move history dialog and the side panel.
+  function movesHtml() {
+    // Move times are Date.now() stamps, so milliseconds is the finest precision available.
+    const fmt = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) +
+      (settings.ms ? '.' + String(t % 1000).padStart(3, '0') : '');
+    const head = '<li class="head"><span class="n">#</span><span></span><span>Move</span><span>Time</span></li>';
+    return head + (moveLog.length
+      ? moveLog.map((m, i) => `<li><span class="n">${i + 1}</span><span class="i">${ARROWS[m.d][0]}</span><span>${ARROWS[m.d][1]}</span><span class="t">${fmt(m.t)}</span></li>`).reverse().join('')
+      : '<li class="empty"><span>No moves yet.</span></li>');
   }
+  function toggleSide() { settings.side = !settings.side; saveSettings(); render({}); placeDock(); }
 
   const winActions = { continue: closeOverlay, highscores: showHighscores };
   const overActions = { new: () => { closeOverlay(); newGame(); }, highscores: showHighscores };
   const settingsActions = {
     'toggle-undo': () => { settings.undo = !settings.undo; saveSettings(); render({}); },
-    'cycle-theme': () => {
-      settings.theme = THEMES[(THEMES.indexOf(settings.theme) + 1) % THEMES.length];
-      saveSettings(); applyTheme(); render({});
-    },
+    'cycle-theme': cycleTheme,
+    'cycle-bg': () => { settings.bg = cycle(BGS, settings.bg); updateLook(); },
+    'toggle-depth': () => { settings.depth = !settings.depth; updateLook(); },
     new: () => { closeOverlay(); newGame(); },
     highscores: showHighscores,
-    moves: showMoves,
     close: closeOverlay,
   };
   const openSettings = () => openOverlay('settings', settingsActions, 'close');
@@ -510,6 +852,23 @@
   const KEY_DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
   document.addEventListener('keydown', (e) => {
+    // Rotation slider: ↑↓ ±5, ←→ ±1; Shift ×5 and Option/Alt ×10 (combinable).
+    if (document.activeElement === $('bg-angle') && KEY_DIRS[e.key]) {
+      e.preventDefault();
+      const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+      const sign = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : -1;
+      setAngle(settings.bgAngle + sign * (vertical ? 5 : 1) * (e.shiftKey ? 5 : 1) * (e.altKey ? 10 : 1));
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser/OS shortcuts alone
+    if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(settings.zoom - 10); return; }
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(settings.zoom + 10); return; }
+    if (e.key === '0') { e.preventDefault(); setZoom(100); return; }
+    const k = e.key.toLowerCase();
+    if (k === 'r') { e.preventDefault(); resetPuzzle(); return; }
+    if (k === 'c') { e.preventDefault(); cycleTheme(); return; }
+    if (k === 'p') { if (document.querySelector('.think-host:hover')) togglePinned(); return; }
+    if (e.key === '?') { e.preventDefault(); togglePinned(); return; } // same as clicking the hint
     if (menu) {
       if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') select(menu.index - 1);
       else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') select(menu.index + 1);
@@ -524,6 +883,7 @@
     if (KEY_DIRS[e.key]) { e.preventDefault(); doMove(KEY_DIRS[e.key]); }
     else if (e.key === 'u' || e.key === 'U') undo();
     else if (e.key === 's' || e.key === 'S' || e.key === 'Escape') openSettings();
+    else if (e.key === 'h' || e.key === 'H') toggleSide();
   });
 
   // ---------- drag / swipe with live preview ----------
@@ -585,6 +945,65 @@
   document.querySelectorAll('.dpad button').forEach((b) => b.addEventListener('animationend', () => b.classList.remove('flash')));
   $('undo').addEventListener('click', undo);
   $('cog').addEventListener('click', openSettings);
+  $('cog-zone').addEventListener('click', openSettings);
+  $('bg-angle').addEventListener('input', (e) => setAngle(Number(e.target.value)));
+  $('zoom-slider').addEventListener('input', (e) => setZoom(Number(e.target.value)));
+  $('hud-led').addEventListener('click', cycleHud);
+  $('hist').addEventListener('click', toggleSide);
+  addEventListener('resize', placeDock);
+  // Dock grows to full size when the cursor comes within ~120px of it.
+  document.addEventListener('mousemove', (e) => {
+    const r = $('dock').getBoundingClientRect();
+    const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
+    const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+    $('dock').classList.toggle('near', Math.hypot(dx, dy) < 120);
+  });
+
+  // Solids get four side walls (hidden by CSS unless 3D mode is on).
+  document.querySelectorAll('.stage, .score, .logo, .icon-btn, .dpad button').forEach((el) => {
+    el.classList.add('solid');
+    for (const side of ['n', 'e', 's', 'w']) el.appendChild(Object.assign(document.createElement('span'), { className: `face ${side}`, ariaHidden: 'true' }));
+  });
+
+  // 3D mode: the cursor moves a virtual camera. Near the centre it barely moves (eased curve);
+  // toward the window edges it swings far enough to reveal each solid's full depth.
+  document.addEventListener('mousemove', (e) => {
+    if (!settings.depth) return;
+    const nx = e.clientX / innerWidth - 0.5, ny = e.clientY / innerHeight - 0.5; // -0.5..0.5
+    const root = document.documentElement.style;
+    const ease = (n) => Math.sign(n) * Math.abs(2 * n) ** 1.8; // -1..1
+    root.setProperty('--cx', ease(nx).toFixed(3));
+    root.setProperty('--cy', (0.15 + ease(ny) * 0.85).toFixed(3));
+    root.setProperty('--px', `${-nx * 16}px`);
+    root.setProperty('--py', `${-ny * 16}px`);
+  });
+
+  // ---------- shortcuts thought bubble ----------
+  const think = $('think');
+  function setPinned(on) {
+    think.classList.toggle('pinned', on);
+    think.classList.remove('dismissed');
+    $('hint').classList.toggle('open', on);
+    $('hint').setAttribute('aria-expanded', on);
+    placeDock();
+  }
+  const togglePinned = () => setPinned(!think.classList.contains('pinned'));
+  $('hint').addEventListener('click', togglePinned);
+  think.querySelector('.pin-led').addEventListener('click', togglePinned);
+  $('ms-toggle').addEventListener('change', (e) => { settings.ms = e.target.checked; saveSettings(); render({}); });
+  think.querySelector('.x').addEventListener('click', () => {
+    setPinned(false);
+    think.classList.add('dismissed'); // stay hidden even though the pointer is still over it
+    document.activeElement.blur();
+  });
+  think.parentElement.addEventListener('pointerleave', () => think.classList.remove('dismissed'));
+
+  // HUD "always": play the sling-out animation (restarting it if already out) and keep the cog out.
+  function slingCog() {
+    cog.classList.remove('out', 'peek');
+    void cog.offsetWidth;
+    cog.classList.add('out');
+  }
 
   // Cog proximity: peek when the cursor nears the board's right edge, spring out when close.
   const cog = $('cog');
@@ -592,6 +1011,7 @@
     const r = board.getBoundingClientRect();
     const dx = e.clientX - r.right;
     const inBand = e.clientY > r.top - 20 && e.clientY < r.bottom + 20;
+    if (settings.hud === 'always') return; // pinned out (see slingCog)
     const next = inBand && dx > -30 && dx < 80 ? 'out' : inBand && dx > -110 && dx < 140 ? 'peek' : '';
     if (cog.classList.contains('out') && next === 'peek') return; // stay out until the cursor leaves
     cog.classList.toggle('out', next === 'out');
@@ -601,27 +1021,45 @@
   // ---------- title: letters scatter away from the cursor ----------
   const title = $('title');
   const chars = title.querySelector('.chars');
-  chars.innerHTML = [...chars.textContent].map((ch) => `<span class="ch">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
+  chars.innerHTML = [...chars.textContent].map((ch) => `<span class="ch" data-ch="${ch}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
   const letters = [...chars.children];
   const RADIUS = 70, PUSH = 46;
-  title.addEventListener('pointermove', (e) => {
+  function scatter(x, y) {
     title.classList.add('active');
     const t = title.getBoundingClientRect(); // offsets ignore transforms, so these are rest positions
     letters.forEach((el) => {
-      const dx = t.left + el.offsetLeft + el.offsetWidth / 2 - e.clientX;
-      const dy = t.top + el.offsetTop + el.offsetHeight / 2 - e.clientY;
+      const dx = t.left + el.offsetLeft + el.offsetWidth / 2 - x;
+      const dy = t.top + el.offsetTop + el.offsetHeight / 2 - y;
       const d = Math.hypot(dx, dy) || 1;
       const f = Math.max(0, 1 - d / RADIUS) * PUSH;
       el.style.transform = `translate(${(dx / d) * f}px, ${(dy / d) * f}px) rotate(${(dx / d) * f * 0.6}deg)`;
     });
-  });
-  title.addEventListener('pointerleave', () => {
+  }
+  function settle() {
     title.classList.remove('active');
     letters.forEach((el) => { el.style.transform = ''; });
-  });
+  }
+  title.addEventListener('pointermove', (e) => scatter(e.clientX, e.clientY));
+  title.addEventListener('pointerleave', settle);
+
+  // On load, play the scatter as if the cursor swept left→right through the title's centre line.
+  function sweepTitle() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = title.getBoundingClientRect();
+    const y = t.top + t.height / 2, x0 = t.left - RADIUS, x1 = t.right + RADIUS, DUR = 1100;
+    const start = performance.now();
+    requestAnimationFrame(function step(now) {
+      const k = Math.min(1, (now - start) / DUR);
+      scatter(x0 + (x1 - x0) * k, y);
+      if (k < 1) requestAnimationFrame(step); else settle();
+    });
+  }
 
   try { localStorage.removeItem('numbers.moves'); } catch {} // superseded by numbers.game
   if (!loadGame()) newGame();
+  setTimeout(sweepTitle, 250);
+  if (settings.hud === 'always') slingCog();
+  placeDock();
 })();
 </script>
 </body>
