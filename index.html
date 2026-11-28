@@ -49,9 +49,36 @@
     background-image: var(--pattern, none), var(--grad, none);
     animation: intro 1.5s ease-out; transition: filter 300ms, transform 200ms ease-out;
   }
-  :root[data-bg="radial"] #bg { --grad: radial-gradient(circle at 50% 40%, var(--tint), var(--bg) 72%); }
-  :root[data-bg="linear"] #bg { --grad: linear-gradient(var(--bg-angle), var(--tint), var(--bg) 55%, color-mix(in srgb, var(--board) 70%, var(--bg))); }
-  :root[data-bg="conic"]  #bg { --grad: conic-gradient(from var(--bg-angle) at 50% 45%, var(--tint), var(--bg), var(--tint)); }
+  /* --stops / --stops-loop come from the user's palette (JS); without one, the theme's two-tone defaults apply. */
+  :root[data-bg="radial"] #bg { --grad: radial-gradient(circle at 50% 40%, var(--stops, var(--tint), var(--bg) 72%)); }
+  :root[data-bg="linear"] #bg { --grad: linear-gradient(var(--bg-angle), var(--stops, var(--tint), var(--bg) 55%, color-mix(in srgb, var(--board) 70%, var(--bg)))); }
+  :root[data-bg="conic"]  #bg { --grad: conic-gradient(from var(--bg-angle) at 50% 45%, var(--stops-loop, var(--tint), var(--bg), var(--tint))); }
+  #fx { position: absolute; inset: 0; pointer-events: none; }
+
+  /* Scoring: every merge pulses the backdrop (strength --k, 0..1); big merges also splash the palette's
+     second colour outward from the board and shake the page. */
+  #bg.pulse { animation: pulse 520ms ease-out; }
+  @keyframes pulse {
+    0%   { filter: blur(var(--blur, 0px)) brightness(calc(1 + var(--k) * .7)) saturate(calc(1 + var(--k) * 1.5)); transform: translate(var(--px, 0), var(--py, 0)) scale(calc(1 + var(--k) * .04)); }
+    100% { filter: blur(var(--blur, 0px)); transform: translate(var(--px, 0), var(--py, 0)); }
+  }
+  #splash {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at var(--sx, 50%) var(--sy, 50%), var(--splash, var(--accent)) 0, color-mix(in srgb, var(--splash, var(--accent)) 40%, transparent) 18%, transparent 45%);
+  }
+  #splash.boom { animation: splash 900ms cubic-bezier(.1, .8, .3, 1); }
+  @keyframes splash {
+    0%   { opacity: 1; transform: scale(.2); }
+    35%  { opacity: .9; }
+    100% { opacity: 0; transform: scale(2.6); }
+  }
+  #app.shake { animation: shake 480ms cubic-bezier(.36, .07, .19, .97); }
+  @keyframes shake {
+    10%, 90% { translate: calc(var(--k) * -2px) 0; }
+    20%, 80% { translate: calc(var(--k) * 5px) calc(var(--k) * 2px); }
+    30%, 50%, 70% { translate: calc(var(--k) * -9px) calc(var(--k) * -3px); }
+    40%, 60% { translate: calc(var(--k) * 9px) calc(var(--k) * 3px); }
+  }
   /* Opening: the page washes in from a bright, hue-shifted tint. */
   @keyframes intro {
     0%   { filter: hue-rotate(-120deg) saturate(2.2) brightness(1.7); }
@@ -63,7 +90,7 @@
   /* 3D mode: blurred, patterned backdrop; the board floats above it and tilts with the cursor. */
   :root[data-depth] #bg {
     --pattern: radial-gradient(circle, color-mix(in srgb, var(--fg) 18%, transparent) 2px, transparent 3px) 0 0 / 30px 30px;
-    filter: blur(5px); transform: translate(var(--px, 0), var(--py, 0));
+    --blur: 5px; filter: blur(var(--blur)); transform: translate(var(--px, 0), var(--py, 0));
   }
   /* 3D mode: real CSS 3D. #app is the camera (perspective); the cursor slides its perspective-origin,
      so near the centre you look almost straight down and toward the window edges you see each solid's
@@ -334,6 +361,19 @@
   @keyframes rise { from { transform: translateY(16px) scale(.96); opacity: 0; } }
   .panel { max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--bg); border-radius: 14px; padding: 24px; width: min(360px, 100%); text-align: center; }
   .panel { position: relative; }
+  /* Background studio: no dimming and docked right, so the live backdrop stays visible while editing. */
+  #studio { background: transparent; place-items: center end; }
+  #studio .panel { box-shadow: 0 12px 40px rgb(0 0 0 / .35); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .swatch { position: relative; }
+  .swatch input { width: 38px; height: 38px; padding: 0; border: 2px solid var(--board); border-radius: 8px; background: none; cursor: pointer; }
+  .swatch button {
+    position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%;
+    border: 1px solid var(--board); background: var(--surface); color: var(--fg); font: 700 10px/1 system-ui; cursor: pointer;
+  }
+  .swatch-add { width: 38px; height: 38px; border: 2px dashed var(--muted); border-radius: 8px; background: none; color: var(--muted); font: 700 18px/1 system-ui; cursor: pointer; }
+  .swatch-add:hover, .swatch button:hover { border-color: var(--accent); color: var(--accent); }
+  .link-btn { font: inherit; font-size: 12px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 0; }
   .panel h2 { margin: 0 0 6px; }
   .menu .group {
     margin: 8px 0 -2px; text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted);
@@ -364,6 +404,7 @@
   .hs.moves { font: 12px/1.2 ui-monospace, Menlo, monospace; border: 1px solid var(--cell); border-radius: 4px; }
   .hs.moves li {
     display: grid; grid-template-columns: 3.5ch 3ch 1fr calc(var(--time-chars, 8ch) + 9px); /* text + cell padding/border */ padding: 0; gap: 0;
+    transition: grid-template-columns 550ms var(--bounce);
     border-bottom: 1px solid var(--cell);
   }
   .hs.moves li > * { padding: 3px 4px; border-right: 1px solid var(--cell); font-weight: 400; white-space: nowrap; }
@@ -384,7 +425,11 @@
   .side-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
   .side-head label { display: flex; align-items: center; gap: 4px; font: 12px ui-monospace, Menlo, monospace; color: var(--muted); cursor: pointer; }
   .side-head input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+  #side { --bounce: cubic-bezier(.34, 1.7, .5, 1); transition: width 550ms var(--bounce); }
   #side.ms { --time-chars: 12ch; width: 230px; }
+  /* Milliseconds are always rendered; toggling springs them open/closed instead of re-rendering. */
+  .msp { display: inline-block; vertical-align: bottom; overflow: hidden; width: 0; opacity: 0; transition: width 550ms var(--bounce), opacity 250ms; }
+  #side.ms .msp { width: 4ch; opacity: 1; }
   #side h2 { margin: 0; font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   #side .moves { max-height: none; flex: 1; margin: 0; }
 
@@ -403,7 +448,8 @@
 </style>
 </head>
 <body>
-  <div id="bg" aria-hidden="true"></div>
+  <div id="bg" aria-hidden="true"><div id="fx"></div></div>
+  <div id="splash" aria-hidden="true"></div>
   <main id="app">
   <header>
     <div class="brand">
@@ -454,6 +500,7 @@
             <li><span>Reset puzzle (reloads page)</span><kbd>R</kbd></li>
             <li><span>Cycle colour scheme</span><kbd>C</kbd></li>
             <li><span>Pin / unpin hovered bubble</span><kbd>P</kbd></li>
+            <li><span>Milliseconds in move times</span><kbd>M</kbd></li>
             <li><span>UI size smaller / larger / reset</span><span><kbd>−</kbd> <kbd>+</kbd> <kbd>0</kbd></span></li>
             <li><span>Pin / unpin this list</span><kbd>?</kbd></li>
             <li><span>In menus: choose / confirm</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd></span></li>
@@ -525,17 +572,42 @@
         <button class="row" data-action="toggle-undo" id="undo-toggle"></button>
         <h3 class="group">Appearance</h3>
         <button class="row" data-action="cycle-theme" id="theme-toggle"></button>
-        <button class="row" data-action="cycle-bg" id="bg-toggle"></button>
-        <label class="slider-row" title="Tab here: ↑↓ ±5, ←→ ±1, Shift ×5, Option ×10">Rotation
-          <input type="range" id="bg-angle" min="0" max="359" step="1">
-          <output id="bg-angle-val"></output>
-        </label>
+        <button class="row" data-action="studio">Background studio…</button>
         <button class="row" data-action="toggle-depth" id="depth-toggle"></button>
       </div>
     </div>
   </div>
 
+  <div class="overlay" id="studio" role="dialog" aria-modal="true" aria-labelledby="studio-title">
+    <div class="panel">
+      <button class="x" data-action="close" aria-label="Back to settings (Esc)">✕</button>
+      <h2 id="studio-title">Background studio</h2>
+      <div class="menu">
+        <h3 class="group">Gradient</h3>
+        <button class="row" data-action="cycle-bg" id="bg-toggle"></button>
+        <label class="slider-row" title="Tab here: ↑↓ ±5, ←→ ±1, Shift ×5, Option ×10">Rotation
+          <input type="range" id="bg-angle" min="0" max="359" step="1">
+          <output id="bg-angle-val"></output>
+        </label>
+        <h3 class="group">Colours <button class="link-btn" id="colors-reset" type="button">use theme</button></h3>
+        <div class="swatches" id="swatches"></div>
+        <h3 class="group">Effect</h3>
+        <button class="row" data-action="cycle-fx" id="fx-toggle"></button>
+        <label class="slider-row">Density
+          <input type="range" id="fx-density" min="10" max="200" step="5">
+          <output id="fx-density-val"></output>
+        </label>
+        <label class="slider-row">Speed
+          <input type="range" id="fx-speed" min="0.1" max="4" step="0.1">
+          <output id="fx-speed-val"></output>
+        </label>
+      </div>
+    </div>
+  </div>
+
 <script src="game.js"></script>
+<!-- Background effects engine (optional: the game works without it if the CDN is unreachable). -->
+<script src="https://cdn.jsdelivr.net/npm/@tsparticles/slim@3/tsparticles.slim.bundle.min.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -546,7 +618,7 @@
     get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
     set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
   };
-  const settings = { undo: true, theme: '', side: false, bg: 'radial', bgAngle: 135, depth: false, zoom: 100, hud: 'normal', ms: false, ...store.get('numbers.settings', {}) };
+  const settings = { undo: true, theme: '', side: false, bg: 'radial', bgAngle: 135, depth: false, zoom: 100, hud: 'normal', ms: false, colors: [], fx: 'none', fxDensity: 60, fxSpeed: 1, ...store.get('numbers.settings', {}) };
   const saveSettings = () => store.set('numbers.settings', settings);
 
   // Colour schemes map to :root[data-theme=name]; with no saved choice, start from the OS preference.
@@ -565,13 +637,81 @@
     root.toggleAttribute('data-depth', settings.depth);
     root.style.setProperty('--bg-angle', settings.bgAngle + 'deg');
     root.style.setProperty('--ui-zoom', settings.zoom / 100);
+    // Palette → gradient stops (conic repeats the first colour to close the loop). Empty palette = theme defaults.
+    const c = settings.colors;
+    for (const [k, v] of [['--stops', c.join(', ')], ['--stops-loop', [...c, c[0]].join(', ')], ['--splash', c[1] || c[0]]]) {
+      if (c.length >= 2 || (k === '--splash' && c.length)) root.style.setProperty(k, v); else root.style.removeProperty(k);
+    }
   }
   applyTheme();
   const updateLook = () => { saveSettings(); applyTheme(); render({}); };
   function cycleTheme() {
     settings.theme = cycle(THEMES, settings.theme);
     updateLook();
+    if (!settings.colors.length) applyFx();
   }
+  // ---------- background effects (tsParticles) ----------
+  const FX = ['none', 'particles', 'links', 'bubbles', 'stars', 'snow', 'confetti'];
+  const fxColors = () => {
+    if (settings.colors.length) return settings.colors;
+    const cs = getComputedStyle(document.documentElement);
+    return ['--accent', '--fg', '--key-flash'].map((v) => cs.getPropertyValue(v).trim());
+  };
+  function fxOptions() {
+    const n = settings.fxDensity, v = settings.fxSpeed, color = { value: fxColors() };
+    const base = {
+      fullScreen: { enable: false }, detectRetina: true, fpsLimit: 60, background: { color: 'transparent' },
+      particles: {
+        number: { value: n }, color, shape: { type: 'circle' },
+        opacity: { value: { min: 0.3, max: 0.8 } }, size: { value: { min: 1, max: 4 } },
+        move: { enable: true, speed: v, outModes: 'out' },
+      },
+    };
+    const p = base.particles;
+    switch (settings.fx) {
+      case 'links': p.links = { enable: true, distance: 130, opacity: 0.35, color: { value: fxColors()[0] } }; break;
+      case 'bubbles': Object.assign(p, { size: { value: { min: 6, max: 34 } }, opacity: { value: { min: 0.08, max: 0.3 } }, move: { enable: true, speed: v, direction: 'top', outModes: 'out' } }); break;
+      case 'stars': Object.assign(p, { opacity: { value: { min: 0.1, max: 1 }, animation: { enable: true, speed: v } }, size: { value: { min: 0.5, max: 2.5 } }, move: { enable: true, speed: v * 0.15, outModes: 'out' } }); break;
+      case 'snow': Object.assign(p, { move: { enable: true, speed: v * 1.5, direction: 'bottom', straight: false, outModes: 'out' } }); break;
+      case 'confetti': Object.assign(p, { shape: { type: ['square', 'circle', 'triangle'] }, size: { value: { min: 3, max: 7 } }, rotate: { value: { min: 0, max: 360 }, animation: { enable: true, speed: v * 10 } }, move: { enable: true, speed: v * 2, direction: 'bottom', outModes: 'out' } }); break;
+    }
+    return base;
+  }
+  let fxContainer = null, fxTimer;
+  function applyFx() {
+    clearTimeout(fxTimer);
+    fxTimer = setTimeout(async () => { // debounced: sliders fire many inputs
+      if (fxContainer) { fxContainer.destroy(); fxContainer = null; }
+      if (settings.fx === 'none' || !window.tsParticles) return;
+      try {
+        if (window.loadSlim && !applyFx.ready) { await window.loadSlim(window.tsParticles); applyFx.ready = true; }
+        fxContainer = await window.tsParticles.load({ id: 'fx', options: fxOptions() });
+      } catch (err) { console.warn('Background effect failed', err); }
+    }, 120);
+  }
+
+  // ---------- scoring feedback ----------
+  // Strength grows with the biggest tile made this move; 128+ is an "explosion".
+  function celebrate(merged) {
+    if (!merged.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const top = Math.max(...merged);
+    const k = Math.min(1, Math.log2(top) / 11); // 4 → .18, 2048 → 1
+    const bg = $('bg'), root = document.documentElement.style;
+    root.setProperty('--k', k.toFixed(2));
+    restart(bg, 'pulse');
+    if (top < 128) return;
+    const r = board.getBoundingClientRect();
+    root.setProperty('--sx', `${r.left + r.width / 2}px`);
+    root.setProperty('--sy', `${r.top + r.height / 2}px`);
+    restart($('splash'), 'boom');
+    restart($('app'), 'shake');
+    if (settings.depth) kickCamera(0.8 + k * 2.2);
+  }
+  function restart(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  ['bg', 'splash', 'app'].forEach((id) => $(id).addEventListener('animationend', (e) => {
+    if (e.target === $(id)) $(id).classList.remove('pulse', 'boom', 'shake');
+  }));
+
   function setAngle(deg) { settings.bgAngle = ((Math.round(deg) % 360) + 360) % 360; updateLook(); }
 
   // UI size: −/+ step 10%, 0 resets. In HUD "normal" the slider shows briefly after each change.
@@ -697,6 +837,8 @@
     state.grid.flat().forEach((t) => { if (t) delete t.from; }); // merge info is for this render only
     saveGame();
 
+    celebrate(res.merged);
+
     if (res.won && !state.won) {
       state.won = true;
       setTimeout(() => openOverlay('win', winActions, 'continue'), 500);
@@ -765,6 +907,9 @@
     $('bg-angle').value = settings.bgAngle;
     $('bg-angle-val').textContent = settings.bgAngle + '°';
     row('depth-toggle', '3D mode', settings.depth ? 'On' : 'Off');
+    row('fx-toggle', 'Effect', cap(settings.fx));
+    $('fx-density').value = settings.fxDensity; $('fx-density-val').textContent = settings.fxDensity;
+    $('fx-speed').value = settings.fxSpeed; $('fx-speed-val').textContent = settings.fxSpeed.toFixed(1) + '×';
     $('hud-led').dataset.tip = HUD_TIPS[settings.hud];
     $('hud-led').setAttribute('aria-label', HUD_TIPS[settings.hud]);
     $('zoom-slider').value = settings.zoom;
@@ -782,7 +927,7 @@
     closeOverlay();
     const el = $(id);
     el.classList.add('open');
-    menu = { el, buttons: [...el.querySelectorAll('.menu button')], index: 0, actions, cancel: cancelAction };
+    menu = { el, buttons: [...el.querySelectorAll('.menu button[data-action]')], index: 0, actions, cancel: cancelAction };
     select(0);
   }
 
@@ -827,7 +972,7 @@
   function movesHtml() {
     // Move times are Date.now() stamps, so milliseconds is the finest precision available.
     const fmt = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) +
-      (settings.ms ? '.' + String(t % 1000).padStart(3, '0') : '');
+      `<span class="msp">.${String(t % 1000).padStart(3, '0')}</span>`;
     const head = '<li class="head"><span class="n">#</span><span></span><span>Move</span><span>Time</span></li>';
     return head + (moveLog.length
       ? moveLog.map((m, i) => `<li><span class="n">${i + 1}</span><span class="i">${ARROWS[m.d][0]}</span><span>${ARROWS[m.d][1]}</span><span class="t">${fmt(m.t)}</span></li>`).reverse().join('')
@@ -840,12 +985,45 @@
   const settingsActions = {
     'toggle-undo': () => { settings.undo = !settings.undo; saveSettings(); render({}); },
     'cycle-theme': cycleTheme,
-    'cycle-bg': () => { settings.bg = cycle(BGS, settings.bg); updateLook(); },
+
     'toggle-depth': () => { settings.depth = !settings.depth; updateLook(); },
+    studio: () => openOverlay('studio', studioActions, 'close'),
     new: () => { closeOverlay(); newGame(); },
     highscores: showHighscores,
     close: closeOverlay,
   };
+  const studioActions = {
+    'cycle-bg': () => { settings.bg = cycle(BGS, settings.bg); updateLook(); },
+    'cycle-fx': () => { settings.fx = cycle(FX, settings.fx); updateLook(); applyFx(); },
+    close: () => openSettings(),
+  };
+  function renderSwatches() {
+    $('swatches').innerHTML = settings.colors.map((c, i) =>
+      `<span class="swatch"><input type="color" value="${c}" data-i="${i}" aria-label="Colour ${i + 1}"><button type="button" data-i="${i}" aria-label="Remove colour ${i + 1}">✕</button></span>`).join('') +
+      (settings.colors.length < 6 ? '<button type="button" class="swatch-add" aria-label="Add colour">+</button>' : '');
+  }
+  function setColors(colors) { settings.colors = colors; updateLook(); renderSwatches(); applyFx(); }
+  $('swatches').addEventListener('input', (e) => {
+    if (!e.target.matches('input')) return;
+    settings.colors[e.target.dataset.i] = e.target.value; updateLook(); applyFx(); // keep the picker open: no re-render
+  });
+  $('swatches').addEventListener('click', (e) => {
+    if (e.target.matches('.swatch button')) setColors(settings.colors.filter((_, i) => i !== Number(e.target.dataset.i)));
+    else if (e.target.matches('.swatch-add')) {
+      // Seed a new palette from the theme's two tones; later colours get a random hue.
+      const cs = getComputedStyle(document.documentElement);
+      const seed = settings.colors.length ? `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')}`
+        : null;
+      setColors(seed ? [...settings.colors, seed] : [cs.getPropertyValue('--accent').trim(), cs.getPropertyValue('--bg').trim()].map(toHex));
+    }
+  });
+  $('colors-reset').addEventListener('click', () => setColors([]));
+  // <input type=color> needs #rrggbb; theme values are already hex, this just normalises short forms.
+  function toHex(c) { return /^#[0-9a-f]{3}$/i.test(c) ? '#' + [...c.slice(1)].map((x) => x + x).join('') : c; }
+  $('fx-density').addEventListener('input', (e) => { settings.fxDensity = Number(e.target.value); updateLook(); applyFx(); });
+  $('fx-speed').addEventListener('input', (e) => { settings.fxSpeed = Number(e.target.value); updateLook(); applyFx(); });
+  renderSwatches();
+
   const openSettings = () => openOverlay('settings', settingsActions, 'close');
 
   // ---------- keyboard ----------
@@ -867,8 +1045,10 @@
     const k = e.key.toLowerCase();
     if (k === 'r') { e.preventDefault(); resetPuzzle(); return; }
     if (k === 'c') { e.preventDefault(); cycleTheme(); return; }
+    if (k === 'm' && !menu) { setMs(!settings.ms); return; }
     if (k === 'p') { if (document.querySelector('.think-host:hover')) togglePinned(); return; }
     if (e.key === '?') { e.preventDefault(); togglePinned(); return; } // same as clicking the hint
+    if (menu && e.target.matches('input') && e.key !== 'Escape') return; // sliders / pickers handle their own keys
     if (menu) {
       if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') select(menu.index - 1);
       else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') select(menu.index + 1);
@@ -967,16 +1147,31 @@
 
   // 3D mode: the cursor moves a virtual camera. Near the centre it barely moves (eased curve);
   // toward the window edges it swings far enough to reveal each solid's full depth.
-  document.addEventListener('mousemove', (e) => {
-    if (!settings.depth) return;
-    const nx = e.clientX / innerWidth - 0.5, ny = e.clientY / innerHeight - 0.5; // -0.5..0.5
+  // A "kick" (explosion) adds a damped, oscillating offset on top of the cursor position.
+  const cam = { nx: 0, ny: 0, kx: 0, ky: 0 };
+  function applyCamera() {
     const root = document.documentElement.style;
     const ease = (n) => Math.sign(n) * Math.abs(2 * n) ** 1.8; // -1..1
-    root.setProperty('--cx', ease(nx).toFixed(3));
-    root.setProperty('--cy', (0.15 + ease(ny) * 0.85).toFixed(3));
-    root.setProperty('--px', `${-nx * 16}px`);
-    root.setProperty('--py', `${-ny * 16}px`);
+    root.setProperty('--cx', (ease(cam.nx) + cam.kx).toFixed(3));
+    root.setProperty('--cy', (0.15 + ease(cam.ny) * 0.85 + cam.ky).toFixed(3));
+    root.setProperty('--px', `${(-cam.nx - cam.kx * 0.5) * 16}px`);
+    root.setProperty('--py', `${(-cam.ny - cam.ky * 0.5) * 16}px`);
+  }
+  document.addEventListener('mousemove', (e) => {
+    if (!settings.depth) return;
+    cam.nx = e.clientX / innerWidth - 0.5; cam.ny = e.clientY / innerHeight - 0.5;
+    applyCamera();
   });
+  function kickCamera(amp) {
+    const a = Math.random() * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), t0 = performance.now();
+    requestAnimationFrame(function step(now) {
+      const t = (now - t0) / 1000;
+      const f = amp * Math.exp(-t / 0.3) * Math.cos(t * 2 * Math.PI * 2.4);
+      cam.kx = dx * f; cam.ky = dy * f;
+      applyCamera();
+      if (t < 1.4) requestAnimationFrame(step); else { cam.kx = cam.ky = 0; applyCamera(); }
+    });
+  }
 
   // ---------- shortcuts thought bubble ----------
   const think = $('think');
@@ -990,7 +1185,9 @@
   const togglePinned = () => setPinned(!think.classList.contains('pinned'));
   $('hint').addEventListener('click', togglePinned);
   think.querySelector('.pin-led').addEventListener('click', togglePinned);
-  $('ms-toggle').addEventListener('change', (e) => { settings.ms = e.target.checked; saveSettings(); render({}); });
+  // Only flips the class (no re-render), so the existing cells can spring to the new width.
+  function setMs(on) { settings.ms = on; saveSettings(); $('side').classList.toggle('ms', on); $('ms-toggle').checked = on; }
+  $('ms-toggle').addEventListener('change', (e) => setMs(e.target.checked));
   think.querySelector('.x').addEventListener('click', () => {
     setPinned(false);
     think.classList.add('dismissed'); // stay hidden even though the pointer is still over it
@@ -1060,6 +1257,7 @@
   setTimeout(sweepTitle, 250);
   if (settings.hud === 'always') slingCog();
   placeDock();
+  applyFx();
 })();
 </script>
 </body>
