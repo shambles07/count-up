@@ -41,14 +41,18 @@ git clone https://github.com/shambles07/count-up.git && cd count-up
 npm start
 ```
 
-Prefer no tooling at all? Open `index.html` in a browser.
+Prefer no tooling at all? Open `index.html` in a browser — or build a **single self-contained file**:
+
+```bash
+npm run build      # → dist/count-up.html (game.js inlined; one file to share or host)
+```
 
 ### Deploy
 
 | Where | How |
 |---|---|
 | **GitHub Pages** | Already wired up: set *Settings → Pages → Source* to **GitHub Actions**; every push to `main` tests and deploys. |
-| **Any static host** | Upload `index.html`, `game.js` and `assets/` (Netlify, Vercel, S3, nginx…). |
+| **Any static host** | Upload `index.html`, `game.js` and `assets/` — or just `dist/count-up.html` (Netlify, Vercel, S3, nginx…). |
 | **A server** | `npx @shambles07/count-up --host 0.0.0.0 --port $PORT` |
 
 > [!NOTE]
