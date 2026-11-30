@@ -228,18 +228,19 @@
     font-weight: 700; font-size: calc(var(--board-size) / 9);
     background: hsl(var(--tile-hue) calc(45% + var(--s) * 3%) max(14%, calc(92% - (var(--s) - 1) * 7.5%)));
     color: var(--tile-fg);
-    transition: left 120ms ease-out, top 120ms ease-out;
+    /* --anim (set from the player's move rate) scales every move animation; 1 = normal speed. */
+    transition: left calc(120ms * var(--anim, 1)) ease-out, top calc(120ms * var(--anim, 1)) ease-out;
   }
   .tile.inv { color: var(--tile-fg-inv); }
   .tile.big { font-size: calc(var(--board-size) / 12); }
   .tile.huge { font-size: calc(var(--board-size) / 15); }
   #board.dragging .tile { transition: none; }
-  .tile.new { animation: appear 200ms 140ms ease-out both; }
+  .tile.new { animation: appear calc(200ms * var(--anim, 1)) calc(140ms * var(--anim, 1)) ease-out both; }
   .tile.consumed { z-index: 1; }
-  .tile.merged { z-index: 3; animation: merge 420ms 110ms cubic-bezier(.2, .9, .3, 1.2) both; }
+  .tile.merged { z-index: 3; animation: merge calc(420ms * var(--anim, 1)) calc(110ms * var(--anim, 1)) cubic-bezier(.2, .9, .3, 1.2) both; }
   .tile.merged::after {
     content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    border: 3px solid var(--tile-glow); animation: ring 480ms 150ms ease-out both;
+    border: 3px solid var(--tile-glow); animation: ring calc(480ms * var(--anim, 1)) calc(150ms * var(--anim, 1)) ease-out both;
   }
   @keyframes appear { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   @keyframes merge {
@@ -820,11 +821,28 @@
     return dest;
   }
 
+  // Adaptive playback: measure moves/second over the last couple of seconds and shrink animation
+  // durations to keep up. Up to ~2 moves/s plays at normal speed; faster play scales up to 4× faster.
+  const RATE_WINDOW = 2000;
+  let recentMoves = [], animScale = 1, animReset;
+  function pace() {
+    const now = performance.now();
+    recentMoves = recentMoves.filter((t) => now - t < RATE_WINDOW);
+    recentMoves.push(now);
+    const span = Math.max(250, now - recentMoves[0]);
+    const rate = recentMoves.length > 1 ? (recentMoves.length - 1) / (span / 1000) : 0;
+    setAnimScale(1 / Math.min(4, Math.max(1, rate / 2)));
+    clearTimeout(animReset);
+    animReset = setTimeout(() => setAnimScale(1), RATE_WINDOW); // ease back once the player slows down
+  }
+  function setAnimScale(k) { animScale = k; board.style.setProperty('--anim', k.toFixed(3)); }
+
   function doMove(dir) {
     if (menu) return;
     const res = Game.move(state.grid, dir);
     if (!res.moved) { resetPositions(); return; } // invalid move: no spawn, no history entry
 
+    pace();
     history.push({ grid: Game.cloneGrid(state.grid), score: state.score, won: state.won });
     if (history.length > 100) history.shift();
 
@@ -888,7 +906,7 @@
       if (!to) { el.remove(); return; }
       el.classList.add('consumed'); // slide into the merge cell, then disappear under the merged tile
       place(el, ...to);
-      setTimeout(() => el.remove(), 160);
+      setTimeout(() => el.remove(), 160 * animScale);
     });
 
     $('score').textContent = state.score;

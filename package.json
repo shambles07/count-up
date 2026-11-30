@@ -1,0 +1,21 @@
+{
+  "name": "@shambles07/count-up",
+  "version": "0.4.0",
+  "description": "A tactile 2048-style number-merging puzzle with real CSS 3D, adaptive animations and a background studio. Zero build step.",
+  "keywords": ["2048", "puzzle", "game", "browser-game", "css-3d", "static-site"],
+  "homepage": "https://github.com/shambles07/count-up#readme",
+  "bugs": "https://github.com/shambles07/count-up/issues",
+  "repository": { "type": "git", "url": "git+https://github.com/shambles07/count-up.git" },
+  "author": "Rob Ladendorf",
+  "type": "commonjs",
+  "bin": { "count-up": "bin/count-up.js" },
+  "files": ["index.html", "game.js", "assets/", "bin/"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node bin/count-up.js",
+    "test": "node --test",
+    "changelog": "changie merge",
+    "release": "changie batch auto && changie merge"
+  },
+  "publishConfig": { "access": "public" }
+}
