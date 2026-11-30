@@ -8,6 +8,21 @@ entries are written with [changie](https://changie.dev) — see [Contributing](R
 </div>
 
 
+## [v0.5.0](https://github.com/shambles07/count-up/releases/tag/v0.5.0) · November 30, 2026
+
+### ✨ Added
+
+- **Gameplay** — Animation speed slider in Settings (0.25×–2×); fast-play speed-up applies on top of it.
+- **Gameplay** — Advanced settings section with a switch to turn adaptive animation speed off.
+
+### 🎨 Changed
+
+- **Visuals** — On/off settings are sliding toggle switches instead of On/Off labels.
+
+
+<sub>🔍 [Compare with v0.4.0](https://github.com/shambles07/count-up/compare/v0.4.0...v0.5.0)</sub>
+
+
 ## [v0.4.0](https://github.com/shambles07/count-up/releases/tag/v0.4.0) · November 29, 2026
 
 ### ✨ Added

@@ -382,6 +382,17 @@
   .menu .group:first-child { margin-top: 0; }
   .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .menu button.row { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+  /* On/off settings render as a sliding switch. */
+  .switch {
+    position: relative; flex: none; width: 38px; height: 22px; border-radius: 999px;
+    background: var(--board); box-shadow: inset 0 1px 3px rgb(0 0 0 / .3); transition: background 200ms;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .4); transition: translate 220ms cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { translate: 16px 0; }
   .menu .state { font-size: 13px; padding: 2px 8px; border-radius: 999px; background: var(--board); color: var(--fg); }
   .panel p { margin: 0 0 16px; color: var(--muted); }
   .menu { display: flex; flex-direction: column; gap: 10px; }
@@ -571,10 +582,16 @@
           <button data-action="highscores">Highscores</button>
         </div>
         <button class="row" data-action="toggle-undo" id="undo-toggle"></button>
+        <label class="slider-row" title="How fast tiles slide, appear and merge. Fast play still speeds this up.">Animation speed
+          <input type="range" id="anim-speed" min="0.25" max="2" step="0.05">
+          <output id="anim-speed-val"></output>
+        </label>
         <h3 class="group">Appearance</h3>
         <button class="row" data-action="cycle-theme" id="theme-toggle"></button>
         <button class="row" data-action="studio">Background studio…</button>
         <button class="row" data-action="toggle-depth" id="depth-toggle"></button>
+        <h3 class="group">Advanced</h3>
+        <button class="row" data-action="toggle-adaptive" id="adaptive-toggle" title="Speed animations up (to 4×) when you make more than ~2 moves per second"></button>
       </div>
     </div>
   </div>
@@ -619,7 +636,7 @@
     get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
     set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
   };
-  const settings = { undo: true, theme: '', side: false, bg: 'radial', bgAngle: 135, depth: false, zoom: 100, hud: 'normal', ms: false, colors: [], fx: 'none', fxDensity: 60, fxSpeed: 1, ...store.get('numbers.settings', {}) };
+  const settings = { undo: true, theme: '', side: false, bg: 'radial', bgAngle: 135, depth: false, zoom: 100, hud: 'normal', ms: false, colors: [], fx: 'none', fxDensity: 60, fxSpeed: 1, animSpeed: 1, adaptive: true, ...store.get('numbers.settings', {}) };
   const saveSettings = () => store.set('numbers.settings', settings);
 
   // Colour schemes map to :root[data-theme=name]; with no saved choice, start from the OS preference.
@@ -831,11 +848,14 @@
     recentMoves.push(now);
     const span = Math.max(250, now - recentMoves[0]);
     const rate = recentMoves.length > 1 ? (recentMoves.length - 1) / (span / 1000) : 0;
-    setAnimScale(1 / Math.min(4, Math.max(1, rate / 2)));
+    adaptive = settings.adaptive ? 1 / Math.min(4, Math.max(1, rate / 2)) : 1;
+    setAnimScale();
     clearTimeout(animReset);
-    animReset = setTimeout(() => setAnimScale(1), RATE_WINDOW); // ease back once the player slows down
+    animReset = setTimeout(() => { adaptive = 1; setAnimScale(); }, RATE_WINDOW); // ease back once the player slows down
   }
-  function setAnimScale(k) { animScale = k; board.style.setProperty('--anim', k.toFixed(3)); }
+  // Duration multiplier = adaptive speed-up ÷ the player's chosen speed (Settings → Animation speed).
+  let adaptive = 1;
+  function setAnimScale() { animScale = adaptive / settings.animSpeed; board.style.setProperty('--anim', animScale.toFixed(3)); }
 
   function doMove(dir) {
     if (menu) return;
@@ -913,8 +933,14 @@
     $('best').textContent = Math.max(0, ...records.map((r) => r.score));
     $('undo').disabled = !settings.undo || !history.length;
     $('undo').hidden = !settings.undo;
-    const row = (id, label, value) => { $(id).innerHTML = `<span>${label}</span><span class="state">${value}</span>`; };
-    row('undo-toggle', 'Undo', settings.undo ? 'On' : 'Off');
+    const row = (id, label, value) => {
+      const flag = typeof value === 'boolean';
+      const sw = flag && $(id).querySelector('.switch');
+      if (sw) { sw.classList.toggle('on', value); $(id).setAttribute('aria-pressed', value); return; } // keep the node so it slides
+      $(id).innerHTML = `<span>${label}</span>` + (flag ? `<span class="switch${value ? ' on' : ''}"></span>` : `<span class="state">${value}</span>`);
+      if (flag) $(id).setAttribute('aria-pressed', value);
+    };
+    row('undo-toggle', 'Undo', settings.undo);
     $('hist').setAttribute('aria-pressed', settings.side);
     $('side').classList.toggle('open', settings.side);
     $('side').classList.toggle('ms', settings.ms);
@@ -924,7 +950,10 @@
     row('bg-toggle', 'Background', cap(settings.bg));
     $('bg-angle').value = settings.bgAngle;
     $('bg-angle-val').textContent = settings.bgAngle + '°';
-    row('depth-toggle', '3D mode', settings.depth ? 'On' : 'Off');
+    row('depth-toggle', '3D mode', settings.depth);
+    row('adaptive-toggle', 'Adaptive animation speed', settings.adaptive);
+    $('anim-speed').value = settings.animSpeed;
+    $('anim-speed-val').textContent = settings.animSpeed.toFixed(2) + '×';
     row('fx-toggle', 'Effect', cap(settings.fx));
     $('fx-density').value = settings.fxDensity; $('fx-density-val').textContent = settings.fxDensity;
     $('fx-speed').value = settings.fxSpeed; $('fx-speed-val').textContent = settings.fxSpeed.toFixed(1) + '×';
@@ -1006,6 +1035,7 @@
 
     'toggle-depth': () => { settings.depth = !settings.depth; updateLook(); },
     studio: () => openOverlay('studio', studioActions, 'close'),
+    'toggle-adaptive': () => { settings.adaptive = !settings.adaptive; adaptive = 1; setAnimScale(); updateLook(); },
     new: () => { closeOverlay(); newGame(); },
     highscores: showHighscores,
     close: closeOverlay,
@@ -1038,6 +1068,7 @@
   $('colors-reset').addEventListener('click', () => setColors([]));
   // <input type=color> needs #rrggbb; theme values are already hex, this just normalises short forms.
   function toHex(c) { return /^#[0-9a-f]{3}$/i.test(c) ? '#' + [...c.slice(1)].map((x) => x + x).join('') : c; }
+  $('anim-speed').addEventListener('input', (e) => { settings.animSpeed = Number(e.target.value); setAnimScale(); updateLook(); });
   $('fx-density').addEventListener('input', (e) => { settings.fxDensity = Number(e.target.value); updateLook(); applyFx(); });
   $('fx-speed').addEventListener('input', (e) => { settings.fxSpeed = Number(e.target.value); updateLook(); applyFx(); });
   renderSwatches();
@@ -1276,6 +1307,7 @@
   if (settings.hud === 'always') slingCog();
   placeDock();
   applyFx();
+  setAnimScale();
 })();
 </script>
 </body>
