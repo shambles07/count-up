@@ -62,7 +62,7 @@ Prefer no tooling at all? Open `index.html` in a browser.
 | <kbd>U</kbd> | Undo | | <kbd>M</kbd> | Milliseconds in move times |
 | <kbd>S</kbd> / <kbd>Esc</kbd> | Settings | | <kbd>−</kbd> <kbd>+</kbd> <kbd>0</kbd> | UI size smaller / larger / reset |
 | <kbd>H</kbd> | Move history panel | | <kbd>?</kbd> | Pin / unpin the shortcuts bubble |
-| <kbd>R</kbd> | Reset the puzzle | | <kbd>P</kbd> | Pin / unpin the hovered bubble |
+| <kbd>R</kbd> (hold) | Reset the puzzle | | <kbd>P</kbd> | Pin / unpin the hovered bubble |
 
 ## 🛠️ Development
 

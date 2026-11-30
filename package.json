@@ -1,6 +1,6 @@
 {
   "name": "@shambles07/count-up",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A tactile 2048-style number-merging puzzle with real CSS 3D, adaptive animations and a background studio. Zero build step.",
   "keywords": ["2048", "puzzle", "game", "browser-game", "css-3d", "static-site"],
   "homepage": "https://github.com/shambles07/count-up#readme",

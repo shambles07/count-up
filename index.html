@@ -184,6 +184,29 @@
     background: var(--surface); color: var(--fg); font: 700 12px/1 system-ui, sans-serif; cursor: pointer;
   }
   .x:hover, .x:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  /* Settings header: reset-game icon mirrors the X on the left. */
+  .x.reset { right: auto; left: 12px; }
+  .x.reset svg { width: 14px; height: 14px; }
+  .x.reset:hover svg { animation: spinBack 600ms ease-in-out; }
+  @keyframes spinBack { to { transform: rotate(-360deg); } }
+
+  /* Hold-R indicator: appears after 400ms of holding, the ring fills until the reset fires. */
+  #hold {
+    position: fixed; z-index: 30; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none;
+    display: grid; place-items: center; gap: 8px; color: var(--fg); font: 600 13px system-ui, sans-serif;
+    opacity: 0; scale: .7; transition: opacity 150ms, scale 200ms cubic-bezier(.34, 1.56, .64, 1);
+  }
+  #hold.show { opacity: 1; scale: 1; }
+  #hold .dial { position: relative; width: 96px; height: 96px; border-radius: 50%; background: var(--surface); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
+  #hold .dial > svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; }
+  #hold .track { stroke: var(--board); }
+  #hold .ring { stroke: var(--accent); stroke-dasharray: 264; stroke-dashoffset: 264; }
+  #hold.show .ring { animation: fillRing var(--hold-ms) linear forwards; }
+  #hold .icon { position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent); }
+  #hold .icon svg { width: 38px; height: 38px; }
+  #hold.show .icon svg { animation: spinBack 900ms ease-in-out infinite; }
+  #hold span { padding: 3px 10px; border-radius: 999px; background: var(--surface); }
+  @keyframes fillRing { to { stroke-dashoffset: 0; } }
   input[type=range] { accent-color: var(--accent); }
   .slider-row { display: flex; align-items: center; gap: 10px; padding: 4px 2px; font-weight: 600; }
   .slider-row input { flex: 1; }
@@ -509,7 +532,7 @@
             <li><span>Undo (when enabled)</span><kbd>U</kbd></li>
             <li><span>Settings</span><span><kbd>S</kbd> <kbd>Esc</kbd></span></li>
             <li><span>Move history</span><kbd>H</kbd></li>
-            <li><span>Reset puzzle (reloads page)</span><kbd>R</kbd></li>
+            <li><span>Reset puzzle (hold)</span><kbd>R</kbd></li>
             <li><span>Cycle colour scheme</span><kbd>C</kbd></li>
             <li><span>Pin / unpin hovered bubble</span><kbd>P</kbd></li>
             <li><span>Milliseconds in move times</span><kbd>M</kbd></li>
@@ -531,6 +554,14 @@
     </svg>
   </div>
   </main>
+
+  <div id="hold" aria-live="polite">
+    <div class="dial">
+      <svg viewBox="0 0 96 96" fill="none" stroke-width="6" aria-hidden="true"><circle class="track" cx="48" cy="48" r="42"/><circle class="ring" cx="48" cy="48" r="42" stroke-linecap="round"/></svg>
+      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></div>
+    </div>
+    <span>Keep holding R to reset</span>
+  </div>
 
   <div id="dock">
     <button id="hud-led" class="led" aria-label="HUD mode"></button>
@@ -574,6 +605,7 @@
   <div class="overlay" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="panel">
       <button class="x" data-action="close" aria-label="Close (Esc)">✕</button>
+      <button class="x reset" data-action="reset" aria-label="Reset game (or hold R)" data-tip="Reset game (hold R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
       <h2 id="settings-title">Settings</h2>
       <div class="menu">
         <h3 class="group">Game</h3>
@@ -766,6 +798,25 @@
     dock.dataset.at = y < innerHeight / 2 ? 'top' : 'bottom';
   }
   // R: drop the saved game and reload, so the page starts a fresh puzzle (scores are already recorded per move).
+  // Hold R to reset: a tap does nothing; at 400ms the dial appears, and the reset fires when it fills.
+  const HOLD_SHOW = 400, HOLD_FIRE = 1400;
+  let hold = null;
+  function startHold() {
+    if (hold) return;
+    $('hold').style.setProperty('--hold-ms', `${HOLD_FIRE - HOLD_SHOW}ms`);
+    hold = {
+      show: setTimeout(() => $('hold').classList.add('show'), HOLD_SHOW),
+      fire: setTimeout(resetPuzzle, HOLD_FIRE),
+    };
+  }
+  function cancelHold() {
+    if (!hold) return;
+    clearTimeout(hold.show); clearTimeout(hold.fire); hold = null;
+    $('hold').classList.remove('show');
+  }
+  document.addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'r') cancelHold(); });
+  addEventListener('blur', cancelHold); // switching windows mid-hold must not reset later
+
   function resetPuzzle() { store.set('numbers.game', null); location.reload(); }
 
   // Each game keeps one record {id, score, ts}; records older than a year are dropped.
@@ -1035,6 +1086,7 @@
 
     'toggle-depth': () => { settings.depth = !settings.depth; updateLook(); },
     studio: () => openOverlay('studio', studioActions, 'close'),
+    reset: resetPuzzle,
     'toggle-adaptive': () => { settings.adaptive = !settings.adaptive; adaptive = 1; setAnimScale(); updateLook(); },
     new: () => { closeOverlay(); newGame(); },
     highscores: showHighscores,
@@ -1092,7 +1144,7 @@
     if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(settings.zoom + 10); return; }
     if (e.key === '0') { e.preventDefault(); setZoom(100); return; }
     const k = e.key.toLowerCase();
-    if (k === 'r') { e.preventDefault(); resetPuzzle(); return; }
+    if (k === 'r') { e.preventDefault(); if (!e.repeat) startHold(); return; }
     if (k === 'c') { e.preventDefault(); cycleTheme(); return; }
     if (k === 'm' && !menu) { setMs(!settings.ms); return; }
     if (k === 'p') { if (document.querySelector('.think-host:hover')) togglePinned(); return; }
